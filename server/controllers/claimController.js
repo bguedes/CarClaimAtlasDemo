@@ -11,7 +11,7 @@ import { damageZone, isOnlyZone, zonesInQuery } from "../lib/damageZone.js";
 import { damageRank, isHeavy, partsInQuery } from "../lib/heavyDamage.js";
 import { estimateRepair } from "../lib/pricing.js";
 import { mentions, parseSearch } from "../lib/searchQuery.js";
-import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../lib/demoData.js";
+import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../data/demoData.js";
 
 // Import de la configuration de la base de données
 let db, customersCollection, partPricesCollection, brandRatesCollection;

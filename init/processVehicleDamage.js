@@ -32,7 +32,7 @@ async function main() {
     await import("../server/lib/claimAnalysis.js");
   const { estimateRepair } = await import("../server/lib/pricing.js");
   const { damageZone } = await import("../server/lib/damageZone.js");
-  const { PART_PRICES } = await import("../server/lib/demoData.js");
+  const { PART_PRICES } = await import("../server/data/demoData.js");
 
   const client = await MongoClient.connect(dbConnectionString);
   try {

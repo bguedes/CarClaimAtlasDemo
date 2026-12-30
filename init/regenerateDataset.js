@@ -17,7 +17,7 @@ async function main() {
   );
   const { estimateRepair } = await import("../server/lib/pricing.js");
   const { damageZone } = await import("../server/lib/damageZone.js");
-  const { PART_PRICES } = await import("../server/lib/demoData.js");
+  const { PART_PRICES } = await import("../server/data/demoData.js");
   const args = process.argv.slice(2);
   const limit = Number(args.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? Infinity);
   const output = args.find((a) => !a.startsWith("--")) ?? "CarClaims.vehicle_damage.new.json";

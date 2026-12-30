@@ -1,7 +1,7 @@
 // "capot défoncé", "smashed bumper": the worst damage must come first. Similarity
 // between texts ignores it, but the verdict on each part (repair or replace) tells it.
 
-import { PART_PRICES } from "./demoData.js";
+import { PART_PRICES } from "../data/demoData.js";
 import { mentions, normalize } from "./searchQuery.js";
 
 const HEAVY =

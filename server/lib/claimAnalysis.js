@@ -2,7 +2,7 @@
 // No npm dependency on purpose: init/ imports this file without server/node_modules.
 
 import { damageZone } from "./damageZone.js";
-import { PART_PRICES } from "./demoData.js";
+import { PART_PRICES } from "../data/demoData.js";
 
 const OLLAMA_BASE_URL = () => process.env.OLLAMA_BASE_URL || "http://localhost:11434";
 export const LLM_MODEL = () => process.env.LLM_MODEL || "gemma4:12b";

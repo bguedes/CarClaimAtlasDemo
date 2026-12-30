@@ -167,6 +167,7 @@ These values are not a real price list. A fitted windshield falls within the 202
 | `client/`             | The web app (React), including the simulated smartphone page
 | `server/controllers/`, `server/routes/` | The API: receives the requests and answers them
 | `server/config/`      | Connection to MongoDB
+| `server/data/`        | Fictitious policyholders, part prices and brand coefficients. Also used by `init/`
 | `server/lib/`         | The rules of the demo: questions to the AI, prices, search. Also used by `init/`
 | `server/test/`        | Automatic checks of these rules, run with `npm test`. The app does not use them
 | `init/`               | The example claims, and the scripts that build them

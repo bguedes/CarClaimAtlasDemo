@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mentions, parseSearch } from "../lib/searchQuery.js";
-import { CUSTOMERS } from "../lib/demoData.js";
+import { CUSTOMERS } from "../data/demoData.js";
 
 const parse = (query) => {
   const { people, ...rest } = parseSearch(query, CUSTOMERS);
