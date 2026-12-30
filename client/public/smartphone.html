@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Shows the app inside one or two simulated smartphones. -->
+<!-- Shows the app inside a simulated smartphone. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -19,23 +19,20 @@
       form {
         display: flex;
         justify-content: center;
-        gap: 24px;
         padding: 10px;
         background: #fff;
       }
-      select, input { font: inherit; }
+      select { font: inherit; }
       main {
         flex: 1;
         min-height: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 48px;
       }
       /* The slot has the scaled size; the phone keeps its real size inside, so
          the app always sees the true width of the device. */
       .slot { flex: none; width: calc(var(--w) * var(--scale)); height: calc(var(--h) * var(--scale)); }
-      .slot[hidden] { display: none; }
       .phone {
         width: var(--w);
         height: var(--h);
@@ -67,10 +64,18 @@
   </head>
   <body>
     <form>
-      <label><span data-text="model"></span> <select id="model"></select></label>
-      <label><input id="second" type="checkbox" /> <span data-text="second"></span></label>
+      <label><span id="model-label"></span> <select id="model"></select></label>
     </form>
-    <main></main>
+    <main>
+      <div class="slot">
+        <div class="phone">
+          <div class="status" aria-hidden="true">
+            <span class="time"></span><span class="camera"></span><span class="battery"></span>
+          </div>
+          <iframe src="/?phone" title="Clairoute Assurances"></iframe>
+        </div>
+      </div>
+    </main>
 
     <script>
       // Screen sizes in CSS pixels
@@ -80,35 +85,22 @@
         ["Samsung Galaxy S24", 360, 780],
         ["Google Pixel 8", 412, 915],
       ];
-      const TEXTS = {
-        en: { model: "Phone", second: "Show a second phone" },
-        fr: { model: "Téléphone", second: "Afficher un deuxième téléphone" },
+      const LABELS = {
+        en: "Phone",
+        fr: "Téléphone",
       };
       const BORDER = 24; // both sides
       const main = document.querySelector("main");
       const model = document.getElementById("model");
-      const second = document.getElementById("second");
-
-      const addPhone = () => {
-        const slot = document.createElement("div");
-        slot.className = "slot";
-        slot.innerHTML = `<div class="phone">
-          <div class="status" aria-hidden="true"><span class="time"></span><span class="camera"></span><span class="battery"></span></div>
-          <iframe src="/?phone" title="Clairoute Assurances"></iframe>
-        </div>`;
-        main.append(slot);
-        return slot;
-      };
 
       const layout = () => {
         const [, width, height] = MODELS[model.value];
-        const count = second.checked ? 2 : 1;
         const w = width + BORDER;
         const h = height + BORDER;
         const scale = Math.min(
           1,
           (main.clientHeight - 32) / h,
-          (main.clientWidth - 32 - 48 * (count - 1)) / (w * count)
+          (main.clientWidth - 32) / w
         );
         main.style.setProperty("--w", `${w}px`);
         main.style.setProperty("--h", `${h}px`);
@@ -119,31 +111,21 @@
         const lang =
           localStorage.getItem("lang") ?? (navigator.language.startsWith("fr") ? "fr" : "en");
         document.documentElement.lang = lang;
-        for (const element of document.querySelectorAll("[data-text]")) {
-          element.textContent = TEXTS[lang][element.dataset.text];
-        }
+        document.getElementById("model-label").textContent = LABELS[lang];
       };
 
       const showTime = () => {
-        const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        for (const element of document.querySelectorAll(".time")) element.textContent = time;
+        document.querySelector(".time").textContent = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
       };
 
       MODELS.forEach(([name], index) => model.add(new Option(name, index)));
-      addPhone();
-      let secondPhone; // created on first use, then only hidden: it keeps its state
-      second.addEventListener("change", () => {
-        secondPhone ??= addPhone();
-        secondPhone.hidden = !second.checked;
-        layout();
-        showTime();
-      });
       model.addEventListener("change", layout);
       addEventListener("resize", layout);
-      addEventListener("storage", showTexts); // language changed inside a phone
-      // Firefox restores form fields after a reload
-      model.value = 0;
-      second.checked = false;
+      addEventListener("storage", showTexts); // language changed inside the phone
+      model.value = 0; // Firefox restores form fields after a reload
       showTexts();
       layout();
       showTime();
