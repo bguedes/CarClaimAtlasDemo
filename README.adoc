@@ -117,14 +117,7 @@ http://localhost:8081[http://localhost:8081] shows the MongoDB data in the brows
 
 NOTE: This is *not the official version of Compass*. It is https://github.com/haohanyang/compass-web[compass-web], a community port, used here because it can be started with Docker. The official version is the https://www.mongodb.com/try/download/compass[MongoDB Compass desktop application]. Both are used in the same way. To use the desktop application instead, connect it to `mongodb://user:pass@localhost:27017/?directConnection=true`.
 
-The *Indexes* tab of Compass web does not list the two search indexes, and its _Search and Vector Search_ link leads nowhere, as that page belongs to MongoDB Atlas. To see them, open the **`>_`** shell and run:
-
-[,javascript]
-----
-db.getSiblingDB('CarClaims').vehicle_damage.getSearchIndexes()
-----
-
-Both must show `status: 'READY'` and `queryable: true`.
+To see the two search indexes, open the `vehicle_damage` collection, then *Indexes*, and choose *Search Indexes* on the right. Both must be `READY`. compass-web hides this view by default; `docker-compose.yml` turns it on when the container starts.
 
 Compass web has no login, so it only answers on this computer, and it can edit or delete data. Its JSON import did not work with this dataset: use the command of step 3 instead.
 

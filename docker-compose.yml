@@ -47,6 +47,14 @@ services:
   compass:
     image: haohanyang/compass-web:0.5.2
     container_name: car-claim-compass
+    # This port hides the search indexes: turn their view on before starting
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        sed -i 's/enableAtlasSearchIndexes:!1/enableAtlasSearchIndexes:!0/'
+        /usr/local/lib/node_modules/compass-web/dist/compass.js;
+        exec compass-web --host 0.0.0.0
     environment:
       - CW_MONGO_URI=mongodb://user:pass@mongodb:27017/?directConnection=true
       - CW_ENABLE_SHELL=true
