@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Box, Divider } from "@mui/material";
 import { useI18n } from "../i18n";
+import { PHONE, PHOTO_HEIGHT } from "../phoneLayout";
 
 const dividerStyle = {
   width: "100%",
@@ -22,6 +23,8 @@ const HomeView = ({ onNavigate }) => {
       justifyContent: "center",
       alignItems: "center",
       gap: 2, // Spacing between buttons
+      // Below the photo, or over its lower part when the screen is short
+      [PHONE]: { mt: `min(${PHOTO_HEIGHT}, calc(100vh - 480px))` },
     }}
   >
     <Divider style={dividerStyle}>{t("user")}</Divider>
