@@ -22,6 +22,15 @@ The stack runs entirely on your laptop with Docker:
 * MongoDB Compass in the browser (port `8081`)
 * Ollama on the host for the AI models (port `11434`)
 
+== See the demo
+
+A policyholder reports an accident from a smartphone, then a claims handler processes the claim:
+
+* English: link:docs/demo-clairoute-en.pdf[illustrated guide (PDF)], link:docs/demo-clairoute-en.mp4[video]
+* Français : link:docs/demo-clairoute-fr.pdf[guide illustré (PDF)], link:docs/demo-clairoute-fr.mp4[vidéo]
+
+To replay it, use link:docs/tesla-accident.jpg[this photo] with the policyholder Morgan Dubois. The photo is https://commons.wikimedia.org/wiki/File:Crashed_Tesla_Model_X,_Nether_Street,_Finchley,_July_2021_04.jpg["Crashed Tesla Model X, Nether Street, Finchley, July 2021 04"] by No Swan So Fine, https://creativecommons.org/licenses/by-sa/4.0/[CC BY-SA 4.0], cropped with the plate blurred.
+
 == What you need to install (once)
 
 . **Docker Desktop** — https://www.docker.com/products/docker-desktop/[download]. Launch it and wait for the whale icon to be steady.
