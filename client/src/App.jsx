@@ -19,6 +19,11 @@ import MyClaimsView from "./views/MyClaimsView";
 import { useI18n } from "./i18n";
 import { LANGUAGES } from "./translations";
 
+// Set by smartphone.html: the app fills the whole screen of the phone, so its
+// header leaves room for the clock, the camera and the battery.
+const inPhone = new URLSearchParams(window.location.search).has("phone");
+const phoneHeader = { pt: "44px", backgroundColor: "rgba(108, 232, 117, 0.85)" };
+
 // Custom theme for overall app styling
 const theme = createTheme({
   components: {
@@ -31,11 +36,19 @@ const theme = createTheme({
     },
     MuiCssBaseline: {
       styleOverrides: `
-        body {
-          background-image: url('/background.jpg');
-          background-size: cover;
-          background-position: center;
-          background-attachment: fixed; // Make the background image fixed
+        /* A fixed layer, not "background-attachment: fixed": the latter is
+           unreliable inside the scaled frame of smartphone.html */
+        body::before {
+          content: "";
+          position: fixed;
+          inset: 0;
+          z-index: -1;
+          background: url('/background.jpg') center / cover no-repeat;
+        }
+        /* A phone only shows a third of the width: keep the driver filling in
+           the form and the damaged car */
+        @media (orientation: portrait) {
+          body::before { background-position: 56% center; }
         }
       `,
     },
@@ -65,7 +78,7 @@ function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <AppBar position="static">
+      <AppBar position="static" sx={inPhone ? phoneHeader : undefined}>
         <Toolbar>
           {/* Home Button */}
           <IconButton
@@ -81,7 +94,7 @@ function App() {
             component="div"
             sx={{ flexGrow: 1, textAlign: "center", color: "black" }}
           >
-            MongoDB Claim
+            Clairoute Assurances
           </Typography>
           <ToggleButtonGroup
             exclusive
