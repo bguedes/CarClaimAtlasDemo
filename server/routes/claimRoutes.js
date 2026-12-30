@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  getCustomers,
   createClaim,
   getSimilarClaims,
   findClaim,
@@ -10,6 +11,7 @@ import {
 
 const router = express.Router();
 
+router.route('/customers').get(getCustomers);
 router.route('/createClaim').post(createClaim);
 router.route('/similarClaims').post(getSimilarClaims);
 router.route('/findClaim').post(findClaim);

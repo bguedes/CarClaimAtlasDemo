@@ -1,19 +1,20 @@
-import dotenv from "dotenv";
 import asyncHandler from "../middleware/asyncHandler.js";
-import { MongoClient, ObjectId } from "mongodb";
-import axios from "axios";
-
-dotenv.config();
-
-const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL;
-const LLM_MODEL = process.env.LLM_MODEL;
-const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL;
+import { ObjectId } from "mongodb";
+import {
+  DAMAGE_SIDES,
+  analyzeImage,
+  embedDescription,
+  embedText,
+} from "../lib/claimAnalysis.js";
+import { estimateRepair } from "../lib/pricing.js";
+import { BRAND_RATES, CUSTOMERS, PART_PRICES } from "../lib/demoData.js";
 
 // Import de la configuration de la base de données
-let db, vehicleDamageCollection, unhandledClaimsCollection;
+let db, customersCollection, partPricesCollection, brandRatesCollection;
+let vehicleDamageCollection, unhandledClaimsCollection;
 
 // Fonction d'initialisation des collections (appelée depuis db.js)
-export const initializeCollections = (
+export const initializeCollections = async (
   database,
   vehicleCollection,
   claimsCollection
@@ -21,140 +22,44 @@ export const initializeCollections = (
   db = database;
   vehicleDamageCollection = vehicleCollection;
   unhandledClaimsCollection = claimsCollection;
+  customersCollection = db.collection("customers");
+  partPricesCollection = db.collection("part_prices");
+  brandRatesCollection = db.collection("brand_rates");
+
+  // Ajoute les données de démo manquantes, sans écraser les valeurs modifiées
+  await addMissing(customersCollection, CUSTOMERS);
+  await addMissing(partPricesCollection, PART_PRICES);
+  await addMissing(brandRatesCollection, BRAND_RATES);
 };
 
-async function generateEmbedding(damageDescription) {
-  try {
+const addMissing = (collection, documents) =>
+  collection.bulkWrite(
+    documents.map(({ _id, ...fields }) => ({
+      updateOne: { filter: { _id }, update: { $setOnInsert: fields }, upsert: true },
+    }))
+  );
 
-    //For Ollama
-    const response = await axios.post(`${OLLAMA_BASE_URL}/api/embed`, {
-      model: EMBEDDING_MODEL,
-      input: damageDescription
-    });
-
-    // CORRECTION: Extraire le vecteur du bon endroit
-    console.log('Ollama embedding response:', response.data);
-    
-    // La réponse Ollama contient probablement une propriété 'embeddings'
-    if (response.data.embeddings && Array.isArray(response.data.embeddings)) {
-      return response.data.embeddings; // Premier embedding
-    }
-    
-    // Alternative si la structure est différente
-    if (response.data.embedding && Array.isArray(response.data.embedding)) {
-      return response.data.embedding;
-    }
-    
-    // Si c'est déjà un array direct (improbable)
-    if (Array.isArray(response.data)) {
-      return response.data;
-    }
-    
-    throw new Error('Unexpected embedding format from Ollama');
-  } catch (error) {
-    console.error('Error generating embedding:', error);
-    throw error;
-  }
+// Coût calculé à partir du catalogue et de la marque du véhicule assuré
+async function estimateForCustomer(customer, estimatedParts) {
+  const [partPrices, brandRate] = await Promise.all([
+    partPricesCollection.find().toArray(),
+    brandRatesCollection.findOne({ _id: customer.vehicle.brand }),
+  ]);
+  return estimateRepair(estimatedParts, partPrices, brandRate?.coefficient);
 }
 
-// Fonction pour analyser l'image avec OpenAI Vision standard
-async function analyzeImage(base64Image) {
-  try {
+const findCustomer = (id) =>
+  typeof id === "string" ? customersCollection.findOne({ _id: id }) : null;
 
-    const response = await axios.post(`${OLLAMA_BASE_URL}/api/generate`, {
-        model: LLM_MODEL,
-        prompt: `You are an automotive damage assessment expert. Analyze this vehicle accident image and respond ONLY with valid JSON in this exact format:
+// @desc List the demo policyholders
+// @route GET /api/customers
+// @access Public
+const getCustomers = asyncHandler(async (req, res) => {
+  const result = await customersCollection.find().sort({ _id: 1 }).toArray();
+  res.status(200).json({ success: true, result });
+});
 
-{
-  "title": "Concise damage title",
-  "description": "Detailed technical description",
-  "severity": "low",
-  "damage_location": "Affected area(s)",
-  "estimated_parts": ["List of potentially damaged parts"]
-}
-
-For the description, mandatory include:
-- Precise damage location (front/rear/left side/right side, upper/lower area)
-- Type of damage (deformation, scratches, cracks, breakage, detachment)
-- Extent of damage (approximate dimensions if visible)
-- Affected parts (body panels, lights, bumpers, glass, etc.)
-- Signs of structural vs. cosmetic damage only
-- Potential impact on safety or functionality
-
-Severity must be exactly: "low", "medium", or "high" based on these criteria:
-- low: superficial cosmetic damage, vehicle drivable
-- medium: moderate damage affecting aesthetics or minor functionalities
-- high: structural damage, safety concerns, vehicle potentially immobilized
-
-Do not include any text outside the JSON object.`,
-      images: [base64Image],
-      // ✅ Options d'optimisation M1
-      options: {
-        gpu: true,
-        num_thread: 8,           
-        temperature: 0.7,        // Plus déterministe = plus rapide
-        top_k: 20,              // Limiter choix = plus rapide
-        top_p: 0.8,
-        MinP: 0,
-        //num_predict: 100,    // Limiter la réponse
-        //repeat_penalty: 1.1
-      },
-      format: "json",
-      stream: false,
-      //timeout: 60000  // 60 secondes
-    });
-
-    console.log('response.data.response : ', response.data.response);
-    let content = response.data.response; 
-    
-    content = content
-      .replace(/```json\s*/gi, "")
-      .replace(/```\s*/g, "")
-      .replace(/^\s*`+/gm, "")
-      .replace(/`+\s*$/gm, "")
-      .replace(/^\s*[\r\n]+/gm, "")
-      .trim();
-
-    console.log("Contenu nettoyé:", content); 
-
-    // Vérification avant parsing
-    if (!content.startsWith("{") || !content.endsWith("}")) {
-      throw new Error(
-        `Le contenu ne semble pas être un JSON valide: ${content.substring(
-          0,
-          100
-        )}...`
-      );
-    }
-    
-    const parsedResponse = JSON.parse(content);
-
-    console.log('parsedResponse : ', parsedResponse);
-    console.log('description:', parsedResponse.description);
-    
-    parsedResponse.severity = parsedResponse.severity.toLowerCase();
-    return parsedResponse;
-  } catch (error) {
-    console.error('Error analyzing image:', error);
-    throw new Error(`Failed to get description from LLM: ${error.message}`);
-  }
-}
-
-// Fonction d'estimation de coût par gravité
-function estimateCostBySeverity(severity) {
-  switch (severity) {
-    case "low":
-      return Math.floor(Math.random() * (1500 - 300 + 1)) + 300;
-    case "medium":
-      return Math.floor(Math.random() * (5000 - 1000 + 1)) + 1000;
-    case "high":
-      return Math.floor(Math.random() * (20000 - 3000 + 1)) + 3000;
-    default:
-      return 1000;
-  }
-}
-
-// @desc Create a car claim with image analysis (OpenAI standard)
+// @desc Create a car claim with image analysis
 // @route POST /api/createClaim
 // @access Public
 const createClaim = asyncHandler(async (req, res) => {
@@ -167,26 +72,23 @@ const createClaim = asyncHandler(async (req, res) => {
       });
     }
 
-    // Extraire l'image base64 du body
-    let base64Image;
-    if (typeof req.body === 'string') {
-      base64Image = JSON.parse(req.body);
-    } else if (req.body && req.body.image) {
-      base64Image = req.body.image.replace(/^data:image\/\w+;base64,/, "");
-    } else {
-      base64Image = req.body;
+    const customer = await findCustomer(req.body.customer_id);
+    if (!customer) {
+      return res.status(400).json({ success: false, error: "Unknown customer_id" });
     }
+    if (typeof req.body.image !== "string") {
+      return res.status(400).json({ success: false, error: "Missing image" });
+    }
+    const base64Image = req.body.image.replace(/^data:[^,]*,/, "");
 
-    console.log('Processing base64 image with OpenAI standard...');
-
-    // 1. Analyser l'image avec OpenAI Vision
+    // 1. Analyser l'image (titre et description en anglais et en français)
     const imageAnalysis = await analyzeImage(base64Image);
-    const { description, severity, title } = imageAnalysis;
+    const { description, severity, title, damage_location, estimated_parts } = imageAnalysis;
 
     console.log('Image analysis completed:', { description, severity, title });
 
     // 2. Générer l'embedding pour la description
-    const embedding = await generateEmbedding(description);
+    const embedding = await embedDescription(description);
     console.log('Generated embedding for description');
 
     // 3. Recherche vectorielle pour trouver des réclamations similaires
@@ -195,7 +97,7 @@ const createClaim = asyncHandler(async (req, res) => {
         $vectorSearch: {
           index: "semantic_search_description",
           path: "embedding",
-          queryVector: embedding[0],
+          queryVector: embedding,
           numCandidates: 200,
           limit: 3,
         },
@@ -220,72 +122,32 @@ const createClaim = asyncHandler(async (req, res) => {
       // Continue sans les résultats similaires
     }
 
-    // 4. Calculer le coût moyen basé sur les réclamations similaires
-    let avgCostEstimate = 1000; // Valeur par défaut
-    
-    if (searchResult && searchResult.length > 0) {
-      const totalCost = searchResult
-        .map(item => item.cost_estimate || 1000)
-        .reduce((acc, current) => acc + current, 0);
-      avgCostEstimate = totalCost / searchResult.length;
-    } else {
-      // Estimation basée sur la gravité si pas de résultats similaires
-      switch(severity) {
-        case "low":
-          avgCostEstimate = Math.floor(Math.random() * (1500 - 300 + 1)) + 300;
-          break;
-        case "medium":
-          avgCostEstimate = Math.floor(Math.random() * (5000 - 1000 + 1)) + 1000;
-          break;
-        case "high":
-          avgCostEstimate = Math.floor(Math.random() * (20000 - 3000 + 1)) + 3000;
-          break;
-      }
-    }
+    // 4. Calculer le coût ; la moyenne des sinistres similaires sert de comparaison
+    const estimate = await estimateForCustomer(customer, estimated_parts);
+    const similarAverage =
+      searchResult.length > 0
+        ? Math.round(
+            searchResult.reduce((sum, claim) => sum + claim.cost_estimate, 0) /
+              searchResult.length
+          )
+        : null;
 
-    // 5. Sauvegarder la nouvelle réclamation dans la base de données
-    const claimDocument = {
-      title,
-      description,
-      severity,
-      embedding,
-      cost_estimate: Math.round(avgCostEstimate),
-      image_base64: base64Image,
-      image_path: `claim_${Date.now()}.jpg`,
-      createdAt: new Date(),
-      processed: true,
-      similar_claims: searchResult,
-      analysis_source: "openai_standard" // Marqueur pour différencier
-    };
-
-    // 6. Réponse de succès (format compatible avec votre frontend)
+    // 5. Réponse de succès (format compatible avec votre frontend)
     res.status(200).json({
       title,
       description,
       severity,
-      cost_estimate: Math.round(avgCostEstimate),
+      damage_location,
+      estimated_parts,
+      ...estimate,
+      customer,
       embedding,
-
-      similar_claims: searchResult
+      similar_claims: searchResult,
+      similar_average: similarAverage
     });
 
   } catch (error) {
     console.error("Error in createClaim:", error);
-    
-    // Gestion d'erreurs spécifique OpenAI
-    if (error.message.includes('OpenAI')) {
-      return res.status(502).json({
-        success: false,
-        error: `OpenAI API Error: ${error.message}`
-      });
-    }
-    
-    if (error.message.includes('Failed to get description from OpenAI')) {
-      return res.status(502).json({
-        success: false,
-        error: error.message
-      });
-    }
     
     res.status(500).json({ 
       success: false,
@@ -307,8 +169,6 @@ const getSimilarClaims = asyncHandler(async (req, res) => {
     console.log(`getSimilarClaims - req.body : ${req.body} `);
 
     const { embedding, skip = 0, limit = 3 } = req.body;
-
-    console.log(`getSimilarClaims - embedding : ${embedding} used for the vector search`);
 
     const pipeline = [
       {
@@ -363,7 +223,7 @@ const findClaim = asyncHandler(async (req, res) => {
 
     const searchTerm = req.body.searchTerm || req.body;
 
-    const embedding = await generateEmbedding(searchTerm);
+    const embedding = await embedText(searchTerm);
 
     const pipeline = [
       {
@@ -375,7 +235,7 @@ const findClaim = asyncHandler(async (req, res) => {
                         $vectorSearch: {
                           index: "semantic_search_description",
                           path: "embedding",
-                          queryVector: embedding[0],
+                          queryVector: embedding,
                           numCandidates: 200,
                           limit: 5,
                         }
@@ -387,7 +247,7 @@ const findClaim = asyncHandler(async (req, res) => {
                           index: "description_index",
                           text: {
                             query: searchTerm,
-                            path: "description",
+                            path: ["description.en", "description.fr"],
                           },
                         },
                       },
@@ -429,6 +289,22 @@ const submitClaim = asyncHandler(async (req, res) => {
     }
 
     const claimData = req.body;
+    if (!DAMAGE_SIDES.includes(claimData.damage_side)) {
+      return res.status(400).json({
+        success: false,
+        error: `damage_side must be one of: ${DAMAGE_SIDES.join(", ")}`,
+      });
+    }
+    const customer = await findCustomer(claimData.customer?._id);
+    if (!customer || !Array.isArray(claimData.estimated_parts)) {
+      return res.status(400).json({
+        success: false,
+        error: "Unknown customer or missing estimated_parts",
+      });
+    }
+    // Le client et les montants viennent de la base, pas du navigateur
+    claimData.customer = customer;
+    Object.assign(claimData, await estimateForCustomer(customer, claimData.estimated_parts));
     claimData.handled = false;
     claimData.createdAt = new Date();
     claimData.status = "pending";
@@ -519,6 +395,7 @@ const updateClaim = asyncHandler(async (req, res) => {
 });
 
 export {
+  getCustomers,
   createClaim,
   getSimilarClaims,
   findClaim,

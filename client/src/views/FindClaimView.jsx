@@ -12,8 +12,11 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import SearchIcon from "@mui/icons-material/Search";
 import config from "../config";
+import { useI18n } from "../i18n";
+import CostBreakdown from "../CostBreakdown";
 
 const FindClaimView = () => {
+  const { t, tr, money } = useI18n();
   const [claims, setClaims] = useState([]);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -104,23 +107,23 @@ const FindClaimView = () => {
         <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
           <TextField
             id="search-field"
-            label="Search Claims"
+            label={t("searchClaims")}
             variant="outlined"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             sx={{ marginRight: 1, width: "100%" }}
           />
-          <IconButton aria-label="search" onClick={handleSearch}>
+          <IconButton aria-label={t("search")} onClick={handleSearch}>
             <SearchIcon />
           </IconButton>
         </Box>
         <Typography variant="h4" component="h2" sx={{ mb: 4 }}>
-          Claims
+          {t("claims")}
         </Typography>
 
         {Array.isArray(claims) && claims.map((claim) => (
           <Card
-            key={claim._id.$oid}
+            key={claim._id}
             sx={{
               display: "flex",
               mb: 2,
@@ -135,12 +138,12 @@ const FindClaimView = () => {
               component="img"
               sx={{ width: 151 }}
               image={`data:image/jpeg;base64,${claim.image_base64}`}
-              alt={claim.title}
+              alt={tr(claim.title)}
             />
             <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
               <CardContent sx={{ flex: "1 0 auto" }}>
                 <Typography component="div" variant="h5">
-                  {claim.title}
+                  {tr(claim.title)}
                 </Typography>
               </CardContent>
             </Box>
@@ -159,7 +162,8 @@ const FindClaimView = () => {
             top: "50%",
             left: "50%",
             transform: "translate(-50%, -50%)",
-            width: 400,
+            width: 560,
+            maxWidth: "95vw",
             bgcolor: "background.paper",
             boxShadow: 24,
             p: 4,
@@ -170,7 +174,7 @@ const FindClaimView = () => {
         >
           {/* Close Icon */}
           <IconButton
-            aria-label="close"
+            aria-label={t("close")}
             onClick={handleClose}
             sx={{
               position: "absolute",
@@ -185,22 +189,23 @@ const FindClaimView = () => {
           {selectedClaim && (
             <>
               <Typography id="modal-modal-title" variant="h6" component="h2">
-                {selectedClaim.title}
+                {tr(selectedClaim.title)}
               </Typography>
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Description: {selectedClaim.description}
+                {t("description")}: {tr(selectedClaim.description)}
               </Typography>
+              <CostBreakdown claim={selectedClaim} />
               <Box
                 component="img"
                 sx={{ mt: 2, maxWidth: "100%", height: "auto" }}
                 src={`data:image/jpeg;base64,${selectedClaim.image_base64}`}
-                alt="Claim Image"
+                alt={t("claimImage")}
               />
             </>
           )}
           {/* Similar Claims Section */}
           <Typography variant="h6" sx={{ mt: 4 }}>
-            Similar Claims
+            {t("similarClaims")}
           </Typography>
           {similarClaims && (
             <>
@@ -213,12 +218,12 @@ const FindClaimView = () => {
                     component="img"
                     sx={{ width: 88, height: 88, mr: 2 }}
                     image={`data:image/jpeg;base64,${claim.image_base64}`}
-                    alt="Similar claim thumbnail"
+                    alt={tr(claim.title)}
                   />
                   <Box>
-                    <Typography variant="subtitle1">{claim.title}</Typography>
+                    <Typography variant="subtitle1">{tr(claim.title)}</Typography>
                     <Typography variant="body2">
-                      Cost Estimate: ${claim.cost_estimate}
+                      {t("costEstimate")}: {money(claim.cost_estimate)}
                     </Typography>
                   </Box>
                 </Box>

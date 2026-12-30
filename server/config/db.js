@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { MongoClient } from 'mongodb';
 import { initializeCollections } from '../controllers/claimController.js';
+import { EMBEDDING_MODEL } from '../lib/claimAnalysis.js';
 
 dotenv.config();
 
@@ -19,12 +20,27 @@ const connectDB = async () => {
     unhandledClaimsCollection = db.collection(process.env.UNHANDLED_CLAIMS_COLLECTION_NAME);
     
     // Initialiser les collections dans le contrôleur
-    initializeCollections(db, vehicleDamageCollection, unhandledClaimsCollection);
+    await initializeCollections(db, vehicleDamageCollection, unhandledClaimsCollection);
     
+    await warnIfStaleEmbeddings();
+
     return client;
   } catch (error) {
     console.error('❌ MongoDB connection error:', error);
     throw error;
+  }
+};
+
+// Vectors from another model can have the same size: searches would then return
+// meaningless results without any error.
+const warnIfStaleEmbeddings = async () => {
+  const stale = await vehicleDamageCollection.countDocuments({
+    embedding_model: { $ne: EMBEDDING_MODEL() },
+  });
+  if (stale > 0) {
+    console.warn(
+      `⚠️  ${stale} claims were not embedded with ${EMBEDDING_MODEL()}: search results will be wrong. Re-import the dataset (see README).`
+    );
   }
 };
 

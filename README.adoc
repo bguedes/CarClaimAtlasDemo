@@ -11,6 +11,9 @@ Using AI-powered vector search, the system automatically associates relevant cas
 and retrieves similar past incidents for rapid validation. This approach reduces manual workload, accelerates claims management, 
 and enhances the customer experience in vehicle accident reporting.
 
+The interface and the claims are available in English and French: the vision model writes each title and description in both languages, 
+and claims can be searched in either one.
+
 The stack runs entirely on your laptop with Docker:
 
 * React frontend (port `8080`)
@@ -23,13 +26,15 @@ The stack runs entirely on your laptop with Docker:
 . **Docker Desktop** — https://www.docker.com/products/docker-desktop/[download]. Launch it and wait for the whale icon to be steady.
 . **Git** — https://git-scm.com/downloads[download].
 . **MongoDB Compass** — https://www.mongodb.com/try/download/compass[download]. Used to import the dataset and create the indexes.
-. **Ollama** — https://ollama.com/download[download]. Once installed, pull the two models the demo uses:
+. **Ollama** — https://ollama.com/download[download]. Use a recent version (tested with 0.40.26; 0.19 is too old for `gemma4`). Once installed, pull the two models the demo uses, about 9 GB in total:
 +
 [,console]
 ----
-ollama pull qwen2.5vl:7b
-ollama pull mxbai-embed-large
+ollama pull gemma4:12b
+ollama pull bge-m3
 ----
++
+`gemma4:12b` takes about 10 GB of memory once loaded. On a smaller machine, pull `qwen3.5:9b` instead and set `LLM_MODEL` in `docker-compose.yml`: it is lighter and faster, but its descriptions are less accurate.
 
 == Run the demo (5 steps)
 
@@ -68,6 +73,10 @@ Then:
 
 That's it — no LLM needed to load the data.
 
+NOTE: Upgrading from the English-only version? Its claims were embedded with another model, so searches would return wrong results without any error. Run `docker compose down -v` first, then import the dataset again. The API logs a warning at startup if it finds such claims.
+
+NOTE: Repair costs are demo data, not real quotes. See <<Repair costs>>.
+
 === 4. Create the two Atlas Search indexes
 
 In Compass, click the **`>_MONGOSH`** button at the bottom and paste:
@@ -78,7 +87,10 @@ use('CarClaims');
 
 db.vehicle_damage.createSearchIndex(
   "description_index",
-  { mappings: { fields: { description: { type: "string" } } } }
+  { mappings: { dynamic: false, fields: { description: { type: "document", fields: {
+    en: { type: "string", analyzer: "lucene.english" },
+    fr: { type: "string", analyzer: "lucene.french" }
+  } } } } }
 );
 
 db.vehicle_damage.createSearchIndex(
@@ -95,6 +107,25 @@ Wait until both indexes show status `READY` (a minute or two).
 http://localhost:8080[http://localhost:8080]
 
 Done.
+
+== Repair costs
+
+The vision model never gives a price. It picks the damaged parts from a closed list and says whether to repair or replace each one; the API then computes the cost in euros, VAT included:
+
+`part price × brand coefficient + labour hours × hourly rate + paint`
+
+The brand comes from the policyholder chosen when creating the claim, as an insurer already knows the vehicle. The claims of the dataset have no known brand, so their coefficient is 1.
+
+The API creates three collections at startup when their documents are missing. Edit them to change the demo:
+
+[cols="1,3"]
+|===
+| `customers`   | Six fictitious policyholders and their vehicle
+| `part_prices` | Price, labour hours and paint for 20 parts
+| `brand_rates` | Price coefficient of each brand
+|===
+
+These values are not a real price list. A fitted windshield falls within the 2026 ranges published by https://euromotor.fr/blog/pare-brise-reparation-remboursement-assurance-2026/[euromotor.fr], and `npm test` in `server/` checks it. All other amounts are estimates. The hourly rate is in `server/lib/pricing.js`.
 
 == Useful commands
 
@@ -119,3 +150,12 @@ node processVehicleDamage.js
 ----
 
 This requires Node.js and takes much longer (Ollama must be running). The script also creates the two search indexes for you.
+
+To rebuild the exported JSON file itself with other models (same images and ids, costs recalculated, no database needed):
+
+[,console]
+----
+node regenerateDataset.js new-dataset.json
+----
+
+Progress is saved after each claim, so you can stop the script and run it again to resume.

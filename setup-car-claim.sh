@@ -39,17 +39,17 @@ check_ollama() {
 }
 
 # Fonction pour télécharger un modèle
-#pull_model() {
-#    local model=$1
-#    print_status "Téléchargement du modèle: $model"
-#    
-#    if ollama pull "$model"; then
-#        print_status "✓ Modèle $model téléchargé avec succès"
-#    else
-#        print_error "✗ Échec du téléchargement du modèle $model"
-#        return 1
-#    fi
-#}
+pull_model() {
+    local model=$1
+    print_status "Téléchargement du modèle: $model"
+    
+    if ollama pull "$model"; then
+        print_status "✓ Modèle $model téléchargé avec succès"
+    else
+        print_error "✗ Échec du téléchargement du modèle $model"
+        return 1
+    fi
+}
 
 # Vérifier si Docker et Docker Compose sont disponibles
 check_docker() {
@@ -93,7 +93,7 @@ main() {
     # Télécharger les modèles requis
     print_status "Téléchargement des modèles Ollama..."
     
-    MODELS=("qwen2.5-vl:7b" "mxbai-embed-large")
+    MODELS=("gemma4:12b" "bge-m3")
     
     for model in "${MODELS[@]}"; do
         # Vérifier si le modèle est déjà présent

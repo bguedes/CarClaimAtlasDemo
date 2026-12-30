@@ -4,9 +4,9 @@ import {
   AppBar,
   Toolbar,
   Typography,
-  Container,
   IconButton,
-  Box,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 import HomeView from "./views/HomeView";
@@ -16,6 +16,8 @@ import HomeIcon from "@mui/icons-material/Home"; // Import the Home icon for the
 import ManageClaimView from "./views/ManageClaimView";
 import FindClaimView from "./views/FindClaimView";
 import MyClaimsView from "./views/MyClaimsView";
+import { useI18n } from "./i18n";
+import { LANGUAGES } from "./translations";
 
 // Custom theme for overall app styling
 const theme = createTheme({
@@ -54,6 +56,7 @@ const theme = createTheme({
 
 function App() {
   const [view, setView] = useState("home");
+  const { lang, setLang, t } = useI18n();
 
   const handleChangeView = (viewName) => {
     setView(viewName);
@@ -68,8 +71,7 @@ function App() {
           <IconButton
             edge="start"
             color="#000"
-            aria-label="home"
-            sx={{ mr: -4 }} // Adds some margin if you have other items in the AppBar
+            aria-label={t("home")}
             onClick={() => handleChangeView("home")}
           >
             <HomeIcon />
@@ -81,6 +83,19 @@ function App() {
           >
             MongoDB Claim
           </Typography>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={lang}
+            aria-label={t("language")}
+            onChange={(event, value) => value && setLang(value)}
+          >
+            {LANGUAGES.map((code) => (
+              <ToggleButton key={code} value={code}>
+                {code}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
         </Toolbar>
       </AppBar>
 

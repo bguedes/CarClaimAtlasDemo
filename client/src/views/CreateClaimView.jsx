@@ -1,21 +1,52 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Box, Typography, Button, keyframes } from "@mui/material";
+import {
+  Box,
+  Typography,
+  Button,
+  MenuItem,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  keyframes,
+} from "@mui/material";
 import PhotoCamera from "@mui/icons-material/PhotoCamera"; // Import an icon for the upload button
-import config from "../config.jsx";
+import config from "../config";
+import { useI18n } from "../i18n";
+import CostBreakdown from "../CostBreakdown";
+
+const SIDES = ["left", "right", "center"];
 
 const CreateClaimView = () => {
+  const { t, tr, money } = useI18n();
   const [image, setImage] = useState(null);
   // Initialize the messages state as an empty array
   const [messages, setMessages] = useState([]);
   const messagesEndRef = useRef(null);
   const [showSubmissionOptions, setShowSubmissionOptions] = useState(false);
   const [suggestedClaim, setSuggestedClaim] = useState(null);
+  const [damageSide, setDamageSide] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const [customerId, setCustomerId] = useState("");
+  const [customersFailed, setCustomersFailed] = useState(false);
+
+  useEffect(() => {
+    fetch(`${config.API_BASE_URL}/customers`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        return response.json();
+      })
+      .then((data) => setCustomers(data.result))
+      .catch((error) => {
+        console.error("Failed to fetch customers:", error);
+        setCustomersFailed(true);
+      });
+  }, []);
 
   useEffect(() => {
     if (messagesEndRef.current) {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages]); // Depend on messages
+  }, [messages, showSubmissionOptions]);
 
   const handleSubmissionResponse = async (response) => {
     // Hide the buttons after selection
@@ -32,8 +63,7 @@ const CreateClaimView = () => {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(suggestedClaim),
-          //body: { suggestedClaim },
+          body: JSON.stringify({ ...suggestedClaim, damage_side: damageSide }),
         });
 
         if (!response.ok) {
@@ -45,21 +75,12 @@ const CreateClaimView = () => {
 
         // Inform the user that the claim creation is in progress
         setTimeout(() => {
-          handleSendMessage(
-            "System",
-            `Claim creation in progress, check "My Claims" for status.`,
-            "system",
-            "text"
-          );
+          addMessage({ sender: "System", key: "submitted" });
         }, 400);
       } catch (error) {
         console.error("Claim submission failed:", error);
-        handleSendMessage(
-          "System",
-          "Failed to submit claim. Please try again.",
-          "system",
-          "text"
-        );
+        addMessage({ sender: "System", key: "submitFailed" });
+        setShowSubmissionOptions(true);
       }
     } else {
       // Handle negative response
@@ -67,6 +88,7 @@ const CreateClaimView = () => {
       setImage(null);
       setMessages([]);
       setSuggestedClaim(null);
+      setDamageSide(null);
     }
   };
 
@@ -100,7 +122,8 @@ const CreateClaimView = () => {
         },
         body: JSON.stringify({
           //base64Image.replace("data:image/jpeg;base64,", "")
-          image: base64Image 
+          image: base64Image,
+          customer_id: customerId,
         }),
       });
 
@@ -129,61 +152,26 @@ const CreateClaimView = () => {
         const base64Image = loadEvent.target.result;
         setImage(base64Image); // You might want to display the image as a preview or directly in the chat
 
-        // Send a system message indicating the image was uploaded successfully
-        handleSendMessage(
-          "System",
-          "Image uploaded successfully.",
-          "system",
-          "text"
-        );
+        addMessage({ sender: "System", key: "imageUploaded" });
+        addMessage({ sender: "User", image: base64Image });
+        addMessage({ sender: "System", key: "processing" });
 
-        // Here, you send the image as a message
-        handleSendMessage("User", base64Image, "user", "image");
         getSuggestedClaim(base64Image)
           .then((result) => {
-            result.image_base64 = base64Image.replace(
-              "data:image/jpeg;base64,",
-              ""
-            );
-
+            result.image_base64 = base64Image.replace(/^data:[^,]*,/, "");
             setSuggestedClaim(result);
-            const formattedMessage = `
-Here is the suggested claim:
-
-Title: ${result.title}
-
-Description: ${result.description}
-
-Cost estimate: $${Math.round(result.cost_estimate)}`;
-            handleSendMessage("System", formattedMessage, "system", "text");
-            setTimeout(() => {
-              handleSendMessage(
-                "System",
-                "Would you like to submit this claim?",
-                "system",
-                "text"
-              );
-              setShowSubmissionOptions(true);
-            }, 1000);
+            addMessage({ sender: "System", claim: result });
+            addMessage({ sender: "System", key: "askSide" });
+            setShowSubmissionOptions(true);
           })
           .catch((e) => {
-            handleSendMessage(
-              "System",
-              `There was an error creating your claim:
-              ${e}`,
-              "system",
-              "text"
-            );
+            addMessage({
+              sender: "System",
+              key: "createFailed",
+              params: { error: e.message },
+            });
+            setImage(null); // lets the user try again
           });
-
-        setTimeout(() => {
-          handleSendMessage(
-            "System",
-            "Processing your image. Please wait.",
-            "system",
-            "text"
-          );
-        }, 1000);
       };
 
       // Read the file as a Data URL (base64 encoded string)
@@ -191,20 +179,25 @@ Cost estimate: $${Math.round(result.cost_estimate)}`;
     }
   };
 
-  const handleSendMessage = (sender, content, type, contentType = "text") => {
-    if (!content.trim() && contentType === "text") return;
+  // Messages hold translation keys, not text: they follow the selected language
+  const addMessage = (message) => {
+    const time = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    setMessages((prevMessages) => [...prevMessages, { ...message, time }]);
+  };
 
-    const newMessage = {
-      sender,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      content,
-      contentType, // Add contentType to the message structure
-    };
+  const messageText = ({ sender, time, key, params, claim }) => {
+    const header = t("messageHeader", { sender: t(`sender${sender}`), time });
+    if (!claim) return header + t(key, params);
+    return `${header}${t("suggestedClaim")}
 
-    setMessages((prevMessages) => [...prevMessages, newMessage]);
+${t("title")}: ${tr(claim.title)}
+
+${t("description")}: ${tr(claim.description)}
+
+${t("severity")}: ${t(`severity_${claim.severity}`)}`;
   };
 
   return (
@@ -235,26 +228,32 @@ Cost estimate: $${Math.round(result.cost_estimate)}`;
           }}
         >
           {messages.map((msg, index) => {
-            return msg.contentType === "text" ? (
-              <Typography
+            return !msg.image ? (
+              <Box
                 key={index}
-                variant="body1"
                 sx={{
                   alignSelf: msg.sender === "User" ? "end" : "start",
-                  backgroundColor:
-                    msg.type === "llm"
-                      ? "#e1f5fe"
-                      : msg.type === "system"
-                      ? "#eeeeee"
-                      : "#ffffff",
+                  backgroundColor: "#ffffff",
                   padding: "8px",
                   borderRadius: "10px",
                   animation: `${slideIn} 0.3s ease-out forwards`,
                   whiteSpace: "pre-wrap", // Preserves whitespace and line breaks
                 }}
               >
-                {`${msg.sender} at ${msg.timestamp}: ${msg.content}`}
-              </Typography>
+                {messageText(msg)}
+                {msg.claim && (
+                  <>
+                    <CostBreakdown claim={msg.claim} />
+                    {msg.claim.similar_average !== null && (
+                      <Typography sx={{ mt: 1 }}>
+                        {t("averageEstimate", {
+                          cost: money(msg.claim.similar_average),
+                        })}
+                      </Typography>
+                    )}
+                  </>
+                )}
+              </Box>
             ) : (
               <Box
                 key={index}
@@ -266,8 +265,8 @@ Cost estimate: $${Math.round(result.cost_estimate)}`;
                 }}
               >
                 <img
-                  src={msg.content}
-                  alt=""
+                  src={msg.image}
+                  alt={t("claimImage")}
                   style={{
                     maxWidth: "90%",
                     maxHeight: "200px",
@@ -291,11 +290,26 @@ Cost estimate: $${Math.round(result.cost_estimate)}`;
                 alignItems: "center",
               }}
             >
+              <TextField
+                select
+                label={t("chooseInsured")}
+                value={customerId}
+                onChange={(event) => setCustomerId(event.target.value)}
+                error={customersFailed}
+                helperText={customersFailed && t("customersFailed")}
+                sx={{ width: 380, maxWidth: "80vw", mb: 3 }}
+              >
+                {customers.map(({ _id, name, vehicle }) => (
+                  <MenuItem key={_id} value={_id}>
+                    {name} – {vehicle.brand} {vehicle.model} ({vehicle.year})
+                  </MenuItem>
+                ))}
+              </TextField>
               <input
+                disabled={!customerId}
                 accept="image/*"
                 style={{ display: "none" }}
                 id="raised-button-file"
-                multiple
                 type="file"
                 onChange={handleImageChange}
               />
@@ -303,47 +317,65 @@ Cost estimate: $${Math.round(result.cost_estimate)}`;
                 <Button
                   variant="contained"
                   component="span"
+                  disabled={!customerId}
                   startIcon={<PhotoCamera />}
                   sx={{ mb: 1 }}
                 >
-                  Upload Image
+                  {t("uploadImage")}
                 </Button>
               </label>
               <Typography variant="caption" sx={{ textAlign: "center" }}>
-                Upload an image to proceed with creating your claim.
+                {t("uploadHint")}
               </Typography>
             </Box>
           )}
-          {/* Conditional rendering of Yes and No buttons */}
+          {/* Damaged side, then Yes and No buttons */}
           {showSubmissionOptions && (
             <Box
               sx={{
                 display: "flex",
-                width: "100%",
-                justifyContent: "space-evenly",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 2,
                 animation: `${slideUp} 0.5s ease-out forwards`,
                 padding: "10px",
-                backgroundColor: "#f0f2f5",
               }}
             >
-              <Button
-                variant="contained"
-                color="success"
-                size="large"
-                sx={{ width: "100%", marginRight: "10px" }}
-                onClick={() => handleSubmissionResponse("yes")}
+              <ToggleButtonGroup
+                exclusive
+                value={damageSide}
+                aria-label={t("damageSide")}
+                onChange={(event, side) => side && setDamageSide(side)}
+                sx={{ backgroundColor: "#ffffff" }}
               >
-                Yes
-              </Button>
-              <Button
-                variant="contained"
-                color="error"
-                size="large"
-                sx={{ width: "100%", height: "55px" }}
-                onClick={() => handleSubmissionResponse("no")}
-              >
-                No
-              </Button>
+                {SIDES.map((side) => (
+                  <ToggleButton key={side} value={side}>
+                    {t(`side_${side}`)}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+              <Typography>{t("askSubmit")}</Typography>
+              <Box sx={{ display: "flex", width: "100%", gap: "10px" }}>
+                <Button
+                  variant="contained"
+                  color="success"
+                  size="large"
+                  sx={{ width: "100%" }}
+                  disabled={!damageSide}
+                  onClick={() => handleSubmissionResponse("yes")}
+                >
+                  {t("yes")}
+                </Button>
+                <Button
+                  variant="contained"
+                  color="error"
+                  size="large"
+                  sx={{ width: "100%" }}
+                  onClick={() => handleSubmissionResponse("no")}
+                >
+                  {t("no")}
+                </Button>
+              </Box>
             </Box>
           )}
         </Box>

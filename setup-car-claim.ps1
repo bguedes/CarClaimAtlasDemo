@@ -100,7 +100,7 @@ if (-not $ollamaProcess) {
 }
 
 # Download required models
-$models = @("qwen2.5vl:7b", "mxbai-embed-large")
+$models = @("gemma4:12b", "bge-m3")
 foreach ($model in $models) {
     $modelList = & ollama list 2>$null
     if ($modelList -like "*$model*") {

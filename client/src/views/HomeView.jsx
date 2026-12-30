@@ -1,5 +1,6 @@
 import React from "react";
 import { Button, Box, Divider } from "@mui/material";
+import { useI18n } from "../i18n";
 
 const dividerStyle = {
   width: "100%",
@@ -11,7 +12,9 @@ const dividerStyle = {
 };
 
 
-const HomeView = ({ onNavigate }) => (
+const HomeView = ({ onNavigate }) => {
+  const { t } = useI18n();
+  return (
   <Box
     sx={{
       display: "flex",
@@ -21,14 +24,14 @@ const HomeView = ({ onNavigate }) => (
       gap: 2, // Spacing between buttons
     }}
   >
-    <Divider style={dividerStyle}>User</Divider>
+    <Divider style={dividerStyle}>{t("user")}</Divider>
     <Button
       variant="contained"
       size="large"
       sx={{ width: "100%" }}
       onClick={() => onNavigate("createClaim")}
     >
-      Create Claim
+      {t("createClaim")}
     </Button>
     <Button
       variant="contained"
@@ -36,16 +39,16 @@ const HomeView = ({ onNavigate }) => (
       sx={{ width: "100%" }}
       onClick={() => onNavigate("myClaims")}
     >
-      My Claims
+      {t("myClaims")}
     </Button>
-    <Divider style={dividerStyle}>Admin</Divider>
+    <Divider style={dividerStyle}>{t("admin")}</Divider>
     <Button
       variant="contained"
       size="large"
       sx={{ width: "100%" }}
       onClick={() => onNavigate("manageClaim")}
     >
-      Handle Claim
+      {t("handleClaim")}
     </Button>
     <Button
       variant="contained"
@@ -53,10 +56,11 @@ const HomeView = ({ onNavigate }) => (
       sx={{ width: "100%" }}
       onClick={() => onNavigate("findClaim")}
     >
-      Find Claim
+      {t("findClaim")}
     </Button>
 
   </Box>
-);
+  );
+};
 
 export default HomeView;

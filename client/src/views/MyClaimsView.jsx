@@ -10,8 +10,11 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import config from "../config";
+import { useI18n } from "../i18n";
+import CostBreakdown from "../CostBreakdown";
 
 const MyClaimsView = () => {
+  const { t, tr, money } = useI18n();
   const [claims, setClaims] = useState([]);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -62,12 +65,12 @@ const MyClaimsView = () => {
         }}
       >
         <Typography variant="h4" component="h2" sx={{ mb: 4 }}>
-          My Claims
+          {t("myClaims")}
         </Typography>
 
         {claims.map((claim) => (
           <Card
-            key={claim._id.$oid}
+            key={claim._id}
             sx={{
               display: "flex",
               mb: 2,
@@ -81,12 +84,12 @@ const MyClaimsView = () => {
               component="img"
               sx={{ width: 151 }}
               image={`data:image/jpeg;base64,${claim.image_base64}`}
-              alt={claim.title}
+              alt={tr(claim.title)}
             />
             <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
               <CardContent sx={{ flex: "1 0 auto" }}>
                 <Typography component="div" variant="h5">
-                  {claim.title}
+                  {tr(claim.title)}
                 </Typography>
                 <Typography component="div" variant="h5">
                   {claim.handled}
@@ -108,7 +111,8 @@ const MyClaimsView = () => {
             top: "50%",
             left: "50%",
             transform: "translate(-50%, -50%)",
-            width: 400,
+            width: 560,
+            maxWidth: "95vw",
             bgcolor: "background.paper",
             boxShadow: 24,
             p: 4,
@@ -119,7 +123,7 @@ const MyClaimsView = () => {
         >
           {/* Close Icon */}
           <IconButton
-            aria-label="close"
+            aria-label={t("close")}
             onClick={handleClose}
             sx={{
               position: "absolute",
@@ -134,25 +138,33 @@ const MyClaimsView = () => {
           {selectedClaim && (
             <>
               <Typography id="modal-modal-title" variant="h6" component="h2">
-                {selectedClaim.title}
+                {tr(selectedClaim.title)}
               </Typography>
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Description: {selectedClaim.description}
+                {t("description")}: {tr(selectedClaim.description)}
               </Typography>
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Severity: {selectedClaim.severity}
+                {t("severity")}: {t(`severity_${selectedClaim.severity}`)}
               </Typography>
+              {!selectedClaim.cost_breakdown && (
+                <Typography sx={{ mt: 2 }}>
+                  {t("costEstimate")}: {money(selectedClaim.cost_estimate)}
+                </Typography>
+              )}
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Cost estimate: ${Math.round(selectedClaim.cost_estimate)}
+                {t("approved")}: {t(selectedClaim.handled ? "yes" : "no")}
               </Typography>
-              <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Approved: {selectedClaim.handled ? "Yes" : "No"}
-              </Typography>
+              <CostBreakdown claim={selectedClaim} />
+              {selectedClaim.damage_side && (
+                <Typography sx={{ mt: 2 }}>
+                  {t("damageSide")}: {t(`side_${selectedClaim.damage_side}`)}
+                </Typography>
+              )}
               <Box
                 component="img"
                 sx={{ mt: 2, maxWidth: "100%", height: "auto" }}
                 src={`data:image/jpeg;base64,${selectedClaim.image_base64}`}
-                alt="Claim Image"
+                alt={t("claimImage")}
               />
             </>
           )}

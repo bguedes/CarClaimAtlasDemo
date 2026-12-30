@@ -11,9 +11,11 @@ import {
   Snackbar,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import config from "../config";
+import { useI18n } from "../i18n";
+import CostBreakdown from "../CostBreakdown";
 
 const ManageClaimView = () => {
+  const { t, tr, money } = useI18n();
   const [claims, setClaims] = useState([]);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -57,7 +59,7 @@ const ManageClaimView = () => {
   const handleOpen = async (claim) => {
 
     console.error("ManageClaim - handleOpen - claim :", claim);
-    const requestBody = { embedding: claim.embedding[0], skip: 0, limit: 3 };
+    const requestBody = { embedding: claim.embedding, skip: 0, limit: 3 };
 
     console.error("ManageClaim - handleOpen - embedding :", requestBody);
 
@@ -134,12 +136,12 @@ const ManageClaimView = () => {
         }}
       >
         <Typography variant="h4" component="h2" sx={{ mb: 4 }}>
-          Unhandled Claims
+          {t("unhandledClaims")}
         </Typography>
 
         {claims.map((claim) => (
           <Card
-            key={claim._id.$oid}
+            key={claim._id}
             sx={{
               display: "flex",
               mb: 2,
@@ -153,12 +155,12 @@ const ManageClaimView = () => {
               component="img"
               sx={{ width: 151 }}
               image={`data:image/jpeg;base64,${claim.image_base64}`}
-              alt={claim.title}
+              alt={tr(claim.title)}
             />
             <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1 }}>
               <CardContent sx={{ flex: "1 0 auto" }}>
                 <Typography component="div" variant="h5">
-                  {claim.title}
+                  {tr(claim.title)}
                 </Typography>
               </CardContent>
             </Box>
@@ -177,7 +179,8 @@ const ManageClaimView = () => {
             top: "50%",
             left: "50%",
             transform: "translate(-50%, -50%)",
-            width: 400,
+            width: 560,
+            maxWidth: "95vw",
             bgcolor: "background.paper",
             boxShadow: 24,
             p: 4,
@@ -188,7 +191,7 @@ const ManageClaimView = () => {
         >
           {/* Close Icon */}
           <IconButton
-            aria-label="close"
+            aria-label={t("close")}
             onClick={handleClose}
             sx={{
               position: "absolute",
@@ -203,22 +206,27 @@ const ManageClaimView = () => {
           {selectedClaim && (
             <>
               <Typography id="modal-modal-title" variant="h6" component="h2">
-                {selectedClaim.title}
+                {tr(selectedClaim.title)}
               </Typography>
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
-                Description: {selectedClaim.description}
+                {t("description")}: {tr(selectedClaim.description)}
               </Typography>
+              {selectedClaim.damage_side && (
+                <Typography sx={{ mt: 2 }}>
+                  {t("damageSide")}: {t(`side_${selectedClaim.damage_side}`)}
+                </Typography>
+              )}
               <Box
                 component="img"
                 sx={{ mt: 2, maxWidth: "100%", height: "auto" }}
                 src={`data:image/jpeg;base64,${selectedClaim.image_base64}`}
-                alt="Claim Image"
+                alt={t("claimImage")}
               />
             </>
           )}
           {/* Similar Claims Section */}
           <Typography variant="h6" sx={{ mt: 4 }}>
-            Similar Claims
+            {t("similarClaims")}
           </Typography>
           {similarClaims && (
             <>
@@ -231,12 +239,12 @@ const ManageClaimView = () => {
                     component="img"
                     sx={{ width: 88, height: 88, mr: 2 }}
                     image={`data:image/jpeg;base64,${claim.image_base64}`}
-                    alt="Similar claim thumbnail"
+                    alt={tr(claim.title)}
                   />
                   <Box>
-                    <Typography variant="subtitle1">{claim.title}</Typography>
+                    <Typography variant="subtitle1">{tr(claim.title)}</Typography>
                     <Typography variant="body2">
-                      Cost Estimate: ${claim.cost_estimate}
+                      {t("costEstimate")}: {money(claim.cost_estimate)}
                     </Typography>
                   </Box>
                 </Box>
@@ -245,11 +253,11 @@ const ManageClaimView = () => {
           )}
           {/* Average Cost Estimate Section */}
           <Typography variant="h6" sx={{ mt: 4 }}>
-            Suggested Cost Estimate
+            {t("suggestedEstimate")}
           </Typography>
+          {selectedClaim && <CostBreakdown claim={selectedClaim} />}
           <Typography variant="body1" sx={{ mt: 2 }}>
-            Based on similar claims, the average cost estimate is: $
-            {averageCostEstimate.toFixed(0)}
+            {t("averageEstimate", { cost: money(averageCostEstimate) })}
           </Typography>
           {/* Apply Estimate Button */}
           <Box sx={{ display: "flex", justifyContent: "center" }}>
@@ -258,7 +266,7 @@ const ManageClaimView = () => {
               sx={{ width: "100%" }} // Makes the button wide
               onClick={handleApplyEstimate} // Closes the modal
             >
-              Apply Estimate
+              {t("applyEstimate")}
             </Button>
           </Box>
         </Box>
@@ -269,10 +277,10 @@ const ManageClaimView = () => {
         open={openSnackbar}
         autoHideDuration={6000} // Duration in milliseconds
         onClose={handleSnackbarClose}
-        message="Estimate saved"
+        message={t("estimateSaved")}
         action={
           <Button color="inherit" size="small" onClick={handleSnackbarClose}>
-            Close
+            {t("close")}
           </Button>
         }
       />
