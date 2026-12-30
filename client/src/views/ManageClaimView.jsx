@@ -211,11 +211,6 @@ const ManageClaimView = () => {
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
                 {t("description")}: {tr(selectedClaim.description)}
               </Typography>
-              {selectedClaim.damage_side && (
-                <Typography sx={{ mt: 2 }}>
-                  {t("damageSide")}: {t(`side_${selectedClaim.damage_side}`)}
-                </Typography>
-              )}
               <Box
                 component="img"
                 sx={{ mt: 2, maxWidth: "100%", height: "auto" }}

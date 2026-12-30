@@ -5,26 +5,21 @@ import {
   Button,
   MenuItem,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   keyframes,
 } from "@mui/material";
 import PhotoCamera from "@mui/icons-material/PhotoCamera"; // Import an icon for the upload button
 import config from "../config";
 import { useI18n } from "../i18n";
-import CostBreakdown from "../CostBreakdown";
-
-const SIDES = ["left", "right", "center"];
+import InsuredVehicle from "../InsuredVehicle";
 
 const CreateClaimView = () => {
-  const { t, tr, money } = useI18n();
+  const { t, tr } = useI18n();
   const [image, setImage] = useState(null);
   // Initialize the messages state as an empty array
   const [messages, setMessages] = useState([]);
   const messagesEndRef = useRef(null);
   const [showSubmissionOptions, setShowSubmissionOptions] = useState(false);
   const [suggestedClaim, setSuggestedClaim] = useState(null);
-  const [damageSide, setDamageSide] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [customerId, setCustomerId] = useState("");
   const [customersFailed, setCustomersFailed] = useState(false);
@@ -63,7 +58,7 @@ const CreateClaimView = () => {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ ...suggestedClaim, damage_side: damageSide }),
+          body: JSON.stringify(suggestedClaim),
         });
 
         if (!response.ok) {
@@ -88,7 +83,6 @@ const CreateClaimView = () => {
       setImage(null);
       setMessages([]);
       setSuggestedClaim(null);
-      setDamageSide(null);
     }
   };
 
@@ -161,7 +155,7 @@ const CreateClaimView = () => {
             result.image_base64 = base64Image.replace(/^data:[^,]*,/, "");
             setSuggestedClaim(result);
             addMessage({ sender: "System", claim: result });
-            addMessage({ sender: "System", key: "askSide" });
+            addMessage({ sender: "System", key: "claimReady" });
             setShowSubmissionOptions(true);
           })
           .catch((e) => {
@@ -241,18 +235,7 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
                 }}
               >
                 {messageText(msg)}
-                {msg.claim && (
-                  <>
-                    <CostBreakdown claim={msg.claim} />
-                    {msg.claim.similar_average !== null && (
-                      <Typography sx={{ mt: 1 }}>
-                        {t("averageEstimate", {
-                          cost: money(msg.claim.similar_average),
-                        })}
-                      </Typography>
-                    )}
-                  </>
-                )}
+                {msg.claim && <InsuredVehicle customer={msg.claim.customer} />}
               </Box>
             ) : (
               <Box
@@ -329,7 +312,7 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
               </Typography>
             </Box>
           )}
-          {/* Damaged side, then Yes and No buttons */}
+          {/* Yes and No buttons */}
           {showSubmissionOptions && (
             <Box
               sx={{
@@ -341,19 +324,6 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
                 padding: "10px",
               }}
             >
-              <ToggleButtonGroup
-                exclusive
-                value={damageSide}
-                aria-label={t("damageSide")}
-                onChange={(event, side) => side && setDamageSide(side)}
-                sx={{ backgroundColor: "#ffffff" }}
-              >
-                {SIDES.map((side) => (
-                  <ToggleButton key={side} value={side}>
-                    {t(`side_${side}`)}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
               <Typography>{t("askSubmit")}</Typography>
               <Box sx={{ display: "flex", width: "100%", gap: "10px" }}>
                 <Button
@@ -361,7 +331,6 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
                   color="success"
                   size="large"
                   sx={{ width: "100%" }}
-                  disabled={!damageSide}
                   onClick={() => handleSubmissionResponse("yes")}
                 >
                   {t("yes")}

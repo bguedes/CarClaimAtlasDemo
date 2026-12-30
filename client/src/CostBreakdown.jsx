@@ -8,22 +8,19 @@ import {
   Typography,
 } from "@mui/material";
 import { useI18n } from "./i18n";
+import InsuredVehicle from "./InsuredVehicle";
 
 const AMOUNTS = ["part_cost", "labour_cost", "paint_cost", "total"];
 
-// Vehicle and cost details. Older claims have neither.
+// Vehicle and cost details, for the claims handler only: amounts are not shown
+// to the policyholder. Older claims have neither.
 const CostBreakdown = ({ claim }) => {
   const { t, tr, money } = useI18n();
   const { customer, cost_breakdown: lines } = claim;
 
   return (
     <>
-      {customer && (
-        <Typography sx={{ mt: 2 }}>
-          {t("insured")}: {customer.name} – {customer.vehicle.brand}{" "}
-          {customer.vehicle.model} ({customer.vehicle.year})
-        </Typography>
-      )}
+      <InsuredVehicle customer={customer} />
       {lines && (
         <>
           <Table size="small" sx={{ mt: 2, "& th, & td": { px: 0.5 } }}>

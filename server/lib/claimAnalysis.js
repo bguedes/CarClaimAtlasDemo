@@ -7,8 +7,6 @@ const OLLAMA_BASE_URL = () => process.env.OLLAMA_BASE_URL || "http://localhost:1
 export const LLM_MODEL = () => process.env.LLM_MODEL || "gemma4:12b";
 export const EMBEDDING_MODEL = () => process.env.EMBEDDING_MODEL || "bge-m3";
 
-export const DAMAGE_SIDES = ["left", "right", "center"];
-
 const text = { type: "string" };
 const bilingual = {
   type: "object",
@@ -41,7 +39,7 @@ const CLAIM_SCHEMA = {
 };
 
 // The model is unreliable on left/right, so it must not state a side:
-// the claimant picks it in the UI (damage_side).
+// the photo shows it to the claims handler.
 const PROMPT = `You are an automotive damage assessment expert. Analyze this vehicle accident image and respond in JSON.
 
 Give title, description and damage_location in both English ("en") and French ("fr"). Both versions state the same facts. The French must be natural and use the vocabulary of a French insurance adjuster: fender = aile avant, quarter panel = aile arrière, bumper = pare-chocs, headlight = phare, tail light = feu arrière, hood = capot, windshield = pare-brise, rear window = lunette arrière, trunk lid = coffre, tailgate = hayon, grille = calandre, wheel arch = passage de roue, side mirror = rétroviseur, door = portière.

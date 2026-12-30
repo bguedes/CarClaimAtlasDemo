@@ -1,7 +1,6 @@
 import asyncHandler from "../middleware/asyncHandler.js";
 import { ObjectId } from "mongodb";
 import {
-  DAMAGE_SIDES,
   analyzeImage,
   embedDescription,
   embedText,
@@ -122,15 +121,8 @@ const createClaim = asyncHandler(async (req, res) => {
       // Continue sans les résultats similaires
     }
 
-    // 4. Calculer le coût ; la moyenne des sinistres similaires sert de comparaison
+    // 4. Calculer le coût
     const estimate = await estimateForCustomer(customer, estimated_parts);
-    const similarAverage =
-      searchResult.length > 0
-        ? Math.round(
-            searchResult.reduce((sum, claim) => sum + claim.cost_estimate, 0) /
-              searchResult.length
-          )
-        : null;
 
     // 5. Réponse de succès (format compatible avec votre frontend)
     res.status(200).json({
@@ -142,8 +134,7 @@ const createClaim = asyncHandler(async (req, res) => {
       ...estimate,
       customer,
       embedding,
-      similar_claims: searchResult,
-      similar_average: similarAverage
+      similar_claims: searchResult
     });
 
   } catch (error) {
@@ -289,12 +280,6 @@ const submitClaim = asyncHandler(async (req, res) => {
     }
 
     const claimData = req.body;
-    if (!DAMAGE_SIDES.includes(claimData.damage_side)) {
-      return res.status(400).json({
-        success: false,
-        error: `damage_side must be one of: ${DAMAGE_SIDES.join(", ")}`,
-      });
-    }
     const customer = await findCustomer(claimData.customer?._id);
     if (!customer || !Array.isArray(claimData.estimated_parts)) {
       return res.status(400).json({

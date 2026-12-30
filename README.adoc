@@ -118,6 +118,8 @@ The vision model never gives a price. It picks the damaged parts from a closed l
 
 The brand comes from the policyholder chosen when creating the claim, as an insurer already knows the vehicle. The claims of the dataset have no known brand, so their coefficient is 1.
 
+Only the claims handler sees the amounts, in *Handle Claim*. The policyholder sees none, to keep the claim simple right after an accident.
+
 The API creates three collections at startup when their documents are missing. Edit them to change the demo:
 
 [cols="1,3"]

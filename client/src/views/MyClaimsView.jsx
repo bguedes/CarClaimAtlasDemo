@@ -11,10 +11,10 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import config from "../config";
 import { useI18n } from "../i18n";
-import CostBreakdown from "../CostBreakdown";
+import InsuredVehicle from "../InsuredVehicle";
 
 const MyClaimsView = () => {
-  const { t, tr, money } = useI18n();
+  const { t, tr } = useI18n();
   const [claims, setClaims] = useState([]);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -146,20 +146,10 @@ const MyClaimsView = () => {
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
                 {t("severity")}: {t(`severity_${selectedClaim.severity}`)}
               </Typography>
-              {!selectedClaim.cost_breakdown && (
-                <Typography sx={{ mt: 2 }}>
-                  {t("costEstimate")}: {money(selectedClaim.cost_estimate)}
-                </Typography>
-              )}
               <Typography id="modal-modal-description" sx={{ mt: 2 }}>
                 {t("approved")}: {t(selectedClaim.handled ? "yes" : "no")}
               </Typography>
-              <CostBreakdown claim={selectedClaim} />
-              {selectedClaim.damage_side && (
-                <Typography sx={{ mt: 2 }}>
-                  {t("damageSide")}: {t(`side_${selectedClaim.damage_side}`)}
-                </Typography>
-              )}
+              <InsuredVehicle customer={selectedClaim.customer} />
               <Box
                 component="img"
                 sx={{ mt: 2, maxWidth: "100%", height: "auto" }}
