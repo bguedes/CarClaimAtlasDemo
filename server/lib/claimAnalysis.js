@@ -1,6 +1,7 @@
 // Shared by the API (server/) and the dataset scripts (init/).
 // No npm dependency on purpose: init/ imports this file without server/node_modules.
 
+import { damageZone } from "./damageZone.js";
 import { PART_PRICES } from "./demoData.js";
 
 const OLLAMA_BASE_URL = () => process.env.OLLAMA_BASE_URL || "http://localhost:11434";
@@ -74,6 +75,53 @@ async function ollama(path, body) {
   return data;
 }
 
+// The main analysis sometimes takes the rear for the front: a dented quarter panel
+// becomes a hood. Listing the clues before answering avoids it.
+const END_PROMPT = `Which end of the vehicle does this photo show? Look for these clues before answering:
+- front: headlight (clear glass with a bulb or reflector inside), grille, hood, windshield with wipers, side mirror, steering wheel
+- rear: tail light (red glass, sometimes with a white or orange part), fuel filler flap (round or square outline on a side panel), trunk lid, spoiler, exhaust pipe, rear window
+A panel next to a red light or to a fuel filler flap is a rear quarter panel, never a hood or a front fender.
+clues: list the clues you actually see, and where. end: front, rear, both if there are clues of the two ends, or unclear if there is no clue.`;
+
+// Asked only when the first answer contradicts the claim: the first question often takes
+// a fog light for a fuel flap. Of its 21 contradictions on the example photos, 16 could be
+// judged by eye: the claim was wrong in 7. This question confirmed 5 of them, and none of
+// the 9 others.
+const END_CONFIRMATION = `Which end of the vehicle does this photo show? Look at the lamps first, even those cut off by the edge of the photo:
+- front: headlight (large lamp with clear glass), fog light (small round lamp or its dark recess in the bumper), separate all-orange turn signal at the corner, grille, windshield with wipers, side mirror
+- rear: lamp or reflector with red or red-orange glass, often around a clear part, trunk lid, spoiler, exhaust pipe, tow bar
+clues: describe each lamp of the vehicle (color of the glass, shape, position in the photo), then the other clues you actually see. Red body paint is not a lamp, and a line between two panels is not a clue.
+end: front, rear, both if there are clues of the two ends, or unclear if there is no clue.`;
+
+const END_SCHEMA = {
+  type: "object",
+  properties: { clues: text, end: { type: "string", enum: ["front", "rear", "both", "unclear"] } },
+  required: ["clues", "end"],
+};
+
+export const END_FACTS = {
+  front:
+    "this photo shows the front of the vehicle. Its panels are the hood, the front fender or the front bumper, never the trunk lid, the rear quarter panel or the rear bumper; its large glass is the windshield, its lights are headlights",
+  rear:
+    "this photo shows the rear of the vehicle. Its panels are the trunk lid, the rear quarter panel or the rear bumper, never the hood, the front fender or the front bumper; its large glass is the rear window, its lights are tail lights",
+};
+
+// The end shown in the photo when the claim is about the other one, otherwise null
+async function findWrongEnd(base64Image, analysis) {
+  let end = null;
+  for (const prompt of [END_PROMPT, END_CONFIRMATION]) {
+    ({ end } = await askAboutImage(base64Image, prompt, END_SCHEMA));
+    if (!isWrongEnd(analysis, end)) return null;
+  }
+  return end;
+}
+
+// Only a clear contradiction: the claim is all at one end, the photo shows the other
+export const isWrongEnd = (analysis, end) => {
+  const zones = damageZone(analysis);
+  return zones.length === 1 && end in END_FACTS && zones[0] !== end;
+};
+
 // The main analysis often calls a flat tire normal. Asked about the tires only, the
 // model sees it, as long as it first says whether the ground contact is in the photo.
 const TIRE_PROMPT = `Look only at the tires of the vehicle in this photo.
@@ -92,9 +140,8 @@ const TIRE_SCHEMA = {
   required: ["ground_contact", "observation", "tire"],
 };
 
-const FLAT_TIRE = `
-
-A close check of this photo has established that a tire is flat. Take it as a fact: say it in the title and the description (flat tire = pneu à plat), never call that tire normal, and give wheel the verdict replace. Severity is at least medium, as the vehicle cannot be driven.`;
+export const FLAT_TIRE =
+  "a tire is flat. Say it in the title and the description (flat tire = pneu à plat), never call that tire normal, and give wheel the verdict replace. Severity is at least medium, as the vehicle cannot be driven";
 
 const isDamaged = ({ estimated_parts }, part) => estimated_parts.some((p) => p.part === part);
 
@@ -106,17 +153,31 @@ export const needsTireCheck = (analysis) =>
 
 export async function analyzeImage(base64Image) {
   const analysis = await describeClaim(base64Image, PROMPT);
-  if (!needsTireCheck(analysis)) return analysis;
 
-  const { tire } = await askAboutImage(base64Image, TIRE_PROMPT, TIRE_SCHEMA);
-  if (tire !== "flat") return analysis;
+  const facts = [];
+  const end = await findWrongEnd(base64Image, analysis);
+  if (end) facts.push(END_FACTS[end]);
+  let isFlat = false;
+  if (needsTireCheck(analysis)) {
+    isFlat = (await askAboutImage(base64Image, TIRE_PROMPT, TIRE_SCHEMA)).tire === "flat";
+    if (isFlat) facts.push(FLAT_TIRE);
+  }
+  if (facts.length === 0) return analysis;
 
-  const corrected = await describeClaim(base64Image, PROMPT + FLAT_TIRE);
-  if (!isDamaged(corrected, "wheel")) {
+  const corrected = await describeWithFacts(base64Image, facts);
+  if (isFlat && !isDamaged(corrected, "wheel")) {
     corrected.estimated_parts.push({ part: "wheel", action: "replace" });
   }
   return corrected;
 }
+
+export const describeWithFacts = (base64Image, facts) =>
+  describeClaim(
+    base64Image,
+    `${PROMPT}\n\nA close check of this photo has established what follows. Take it as a fact:\n${facts
+      .map((fact) => `- ${fact}.`)
+      .join("\n")}`
+  );
 
 async function describeClaim(base64Image, prompt) {
   const { parts, ...analysis } = await askAboutImage(base64Image, prompt, CLAIM_SCHEMA);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateRepair } from "./pricing.js";
-import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "./demoData.js";
+import { estimateRepair } from "../lib/pricing.js";
+import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../lib/demoData.js";
 
 const estimate = (parts, coefficient) => estimateRepair(parts, PART_PRICES, coefficient);
 const coefficientOf = (brand) => BRAND_RATES.find((b) => b._id === brand).coefficient;

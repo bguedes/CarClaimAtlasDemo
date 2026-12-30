@@ -8,6 +8,7 @@ import {
   embedText,
 } from "../lib/claimAnalysis.js";
 import { damageZone, isOnlyZone, zonesInQuery } from "../lib/damageZone.js";
+import { damageRank, isHeavy, partsInQuery } from "../lib/heavyDamage.js";
 import { estimateRepair } from "../lib/pricing.js";
 import { mentions, parseSearch } from "../lib/searchQuery.js";
 import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../lib/demoData.js";
@@ -244,15 +245,24 @@ const getSimilarClaims = asyncHandler(async (req, res) => {
 // toujours les documents les plus proches, même pour "ordinateur" (0,45 avec bge-m3)
 const MIN_SIMILARITY = 0.5;
 const MAX_RESULTS = 10;
+// "capot défoncé" : plus de candidats, car les dégâts les plus lourds passent ensuite devant
+const HEAVY_CANDIDATES = 30;
 
 const similarity = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 
 const claimText = ({ title, description }) =>
   [title.en, title.fr, description.en, description.fr].join(" ");
 
+// La pièce demandée est abîmée dans ce sinistre : "capot rayé" ressemble trop peu aux
+// longues descriptions pour atteindre MIN_SIMILARITY
+const hasDamagedPart = (claim, damage) => {
+  const parts = partsInQuery(damage);
+  return parts.length > 0 && damageRank(claim, parts) > 0;
+};
+
 // Recherche hybride dans l'historique : sens (vecteurs) et mots (texte)
 // Le côté (avant/arrière) est un filtre exact, appliqué pendant les deux recherches
-async function searchHistory(damage, embedding, zones) {
+async function searchHistory(damage, embedding, zones, limit) {
   const bySide = zones.length > 0;
   const text = {
     query: damage,
@@ -272,7 +282,7 @@ async function searchHistory(damage, embedding, zones) {
                     path: "embedding",
                     queryVector: embedding,
                     numCandidates: 200,
-                    limit: MAX_RESULTS,
+                    limit,
                     ...(bySide && { filter: { damage_zone: { $in: zones } } }),
                   },
                 },
@@ -292,7 +302,7 @@ async function searchHistory(damage, embedding, zones) {
                   },
                 },
                 { $match: { embedding: { $exists: true } } },
-                { $limit: MAX_RESULTS },
+                { $limit: limit },
               ],
             },
           },
@@ -305,8 +315,9 @@ async function searchHistory(damage, embedding, zones) {
 
   return claims
     .filter(
-      ({ details, embedding: vector }) =>
+      ({ details, embedding: vector, estimated_parts }) =>
         isOnlyZone(damage) ||
+        hasDamagedPart({ estimated_parts }, damage) ||
         details.details.some((d) => d.inputPipelineName === "words" && d.rank > 0) ||
         similarity(vector, embedding) >= MIN_SIMILARITY
     )
@@ -317,6 +328,7 @@ const keepRelevant = (claims, damage, embedding) =>
   claims.filter(
     (claim) =>
       isOnlyZone(damage) ||
+      hasDamagedPart(claim, damage) ||
       similarity(claim.embedding, embedding) >= MIN_SIMILARITY ||
       damage.split(" ").every((word) => mentions(claimText(claim), word))
   );
@@ -339,6 +351,7 @@ const findClaim = asyncHandler(async (req, res) => {
     const { people, brands, models, damage } = parseSearch(searchTerm, customers);
     // "Tesla avant" : une fois la marque retirée, il ne reste que le côté
     const zones = zonesInQuery(isOnlyZone(damage) ? damage : searchTerm);
+    const heavyFirst = isHeavy(damage);
     const embedding = damage ? await embedText(damage) : null;
     const byVehicle = brands.length > 0 || models.length > 0;
     const criteria = [...people.map(({ name }) => name), ...brands, ...models];
@@ -366,20 +379,28 @@ const findClaim = asyncHandler(async (req, res) => {
       history = await vehicleDamageCollection.find({ _id: { $in: ids } }).toArray();
       if (damage) history = keepRelevant(history, damage, embedding);
     } else if (criteria.length === 0 && damage) {
-      history = await searchHistory(damage, embedding, zones);
+      history = await searchHistory(
+        damage,
+        embedding,
+        zones,
+        heavyFirst ? HEAVY_CANDIDATES : MAX_RESULTS
+      );
     }
 
-    // Les plus ressemblants d'abord
+    // Les plus ressemblants d'abord, après les plus abîmés si la demande parle de gros dégâts
     const result = [...declared, ...history];
     if (damage) {
       const scores = new Map(result.map((claim) => [claim, similarity(claim.embedding, embedding)]));
-      result.sort((a, b) => scores.get(b) - scores.get(a));
+      const parts = partsInQuery(damage);
+      const rank = (claim) => (heavyFirst ? damageRank(claim, parts) : 0);
+      result.sort((a, b) => rank(b) - rank(a) || scores.get(b) - scores.get(a));
     }
 
     res.status(200).json({
       success: true,
       criteria,
       zones,
+      heavyFirst,
       result: result.slice(0, MAX_RESULTS),
     });
   } catch (error) {

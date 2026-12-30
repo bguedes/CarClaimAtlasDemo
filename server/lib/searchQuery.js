@@ -14,11 +14,11 @@ const ALIASES = { vw: "Volkswagen" };
 
 // Words that say nothing about the damage
 const FILLERS = new Set(
-  `a à ai au aux avec ce ces cette concernant concerne concernent dans de des donne donner donnez du elle en est
+  `a à ai au aux avec ce ces cette ayant cherche chercher cherchez concernant concerne concernent dans de des donne donner donnez du elle en est
   et il ils j je la le les leur liste lister ma me mes moi mon montre montrer montrez ou par pour qu que quel
   quelle quelles quels qui recherche rechercher sa ses son sont sur trouve trouver trouvez tous tout toute toutes
   un une veux voudrais vous d l s n
-  about all an and any are by car cars claim claims find for from get give have i in insured involving is list
+  about all an and any having looking are by car cars claim claims find for from get give have i in insured involving is list
   me my of on or please search show that the their to vehicle vehicles want was were what where which with
   assuré assurée assurés auto automobile automobiles client déclaration déclarations dossier dossiers marque
   marques modèle modèles sinistre sinistres véhicule véhicules voiture voitures brand brands model models make

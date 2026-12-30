@@ -130,6 +130,7 @@ Compass web has no login, so it only answers on this computer, and it can edit o
 
 * A brand, a model or a policyholder is an exact filter on the submitted claims. The claims of the dataset have no known vehicle, so they are left out unless their text names the brand.
 * The damaged side ("rear collision", "aile avant") is an exact filter too, on the `damage_zone` field, applied inside both searches. Vectors cannot tell front from rear, as both descriptions mean nearly the same. Claims whose side is unknown, such as a scratched door, are left out of these searches.
+* Words of heavy damage ("capot défoncé", "smashed bumper") put first the claims where the named part must be replaced, then those where it can be repaired.
 * The damage is searched by meaning (`$vectorSearch`) and by words (`$search`), combined with `$rankFusion`. Results that are not similar enough are dropped, so a search can find nothing.
 
 == Repair costs
@@ -139,6 +140,8 @@ The vision model never gives a price. It picks the damaged parts from a closed l
 `part price × brand coefficient + labour hours × hourly rate + paint`
 
 The model gives a verdict on every part, one by one, so the same photo gives nearly the same cost each time.
+
+It sometimes takes the rear of a car for its front. The API then asks a separate question about the end shown in the photo, from clues such as a headlight or a fuel filler flap, and runs the analysis again if two such answers contradict the claim. This check is cautious: it corrects obvious mistakes, not all of them.
 
 It often misses flat tires. When a claim is about a wheel, or when no damaged part was found, the API asks a second question about the tires only. If there is still no damaged part, the claims handler sees that an expert must inspect the vehicle, instead of a cost of 0.
 
@@ -156,6 +159,19 @@ The API creates three collections at startup when their documents are missing. E
 |===
 
 These values are not a real price list. A fitted windshield falls within the 2026 ranges published by https://euromotor.fr/blog/pare-brise-reparation-remboursement-assurance-2026/[euromotor.fr], and `npm test` in `server/` checks it. All other amounts are estimates. The hourly rate is in `server/lib/pricing.js`.
+
+== Project folders
+
+[cols="1,3"]
+|===
+| `client/`             | The web app (React), including the simulated smartphone page
+| `server/controllers/`, `server/routes/` | The API: receives the requests and answers them
+| `server/config/`      | Connection to MongoDB
+| `server/lib/`         | The rules of the demo: questions to the AI, prices, search. Also used by `init/`
+| `server/test/`        | Automatic checks of these rules, run with `npm test`. The app does not use them
+| `init/`               | The example claims, and the scripts that build them
+| `docs/`               | Illustrated guides and videos
+|===
 
 == Useful commands
 

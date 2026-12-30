@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { damageZone, isOnlyZone, zonesInQuery } from "./damageZone.js";
+import { damageZone, isOnlyZone, zonesInQuery } from "../lib/damageZone.js";
 
 const QUERIES = {
   "collision arrière": ["rear"],

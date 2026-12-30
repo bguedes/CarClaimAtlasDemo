@@ -21,6 +21,7 @@ const FindClaimView = () => {
   const [claims, setClaims] = useState(null); // null: no search yet
   const [criteria, setCriteria] = useState([]);
   const [zones, setZones] = useState([]);
+  const [heavyFirst, setHeavyFirst] = useState(false);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
@@ -52,6 +53,7 @@ const FindClaimView = () => {
       setClaims(fetchedClaims.result);
       setCriteria(fetchedClaims.criteria);
       setZones(fetchedClaims.zones);
+      setHeavyFirst(fetchedClaims.heavyFirst);
       setFailed(false);
     } catch (error) {
       console.error("Failed to fetch claims:", error);
@@ -147,6 +149,9 @@ const FindClaimView = () => {
           <Typography sx={{ mb: 2 }}>
             {t("searchZone", { zone: zones.map((zone) => t(`zone_${zone}`)).join(", ") })}
           </Typography>
+        )}
+        {claims?.length > 0 && heavyFirst && (
+          <Typography sx={{ mb: 2 }}>{t("searchHeavyFirst")}</Typography>
         )}
         {claims?.length === 0 && <Typography>{t("noMatch")}</Typography>}
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mentions, parseSearch } from "./searchQuery.js";
-import { CUSTOMERS } from "./demoData.js";
+import { mentions, parseSearch } from "../lib/searchQuery.js";
+import { CUSTOMERS } from "../lib/demoData.js";
 
 const parse = (query) => {
   const { people, ...rest } = parseSearch(query, CUSTOMERS);
@@ -24,6 +24,7 @@ const CASES = {
   "sinistres de Petit": { people: ["Sacha Petit"] },
   "pare-brise brisé": { damage: "pare brise brisé" },
   "Land Rover rayée": { brands: ["Land Rover"], damage: "rayée" },
+  "Je cherche les véhicules ayant le capot défoncé": { damage: "capot défoncé" },
   "?": {},
   "tous les sinistres": {},
 };
