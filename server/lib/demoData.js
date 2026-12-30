@@ -55,3 +55,10 @@ export const CUSTOMERS = [
   { _id: "DEMO-005", name: "Charlie Moreau", vehicle: { brand: "BMW", model: "Série 3", year: 2020 } },
   { _id: "DEMO-006", name: "Morgan Dubois", vehicle: { brand: "Tesla", model: "Model Y", year: 2023 } },
 ];
+
+// Parts that the vehicles of a brand do not have. The model may still report
+// them, e.g. the opening at the front of a Tesla as a grille.
+export const ABSENT_PARTS = { Tesla: ["grille"] };
+
+export const partsOfBrand = (estimatedParts, brand) =>
+  estimatedParts.filter(({ part }) => !ABSENT_PARTS[brand]?.includes(part));

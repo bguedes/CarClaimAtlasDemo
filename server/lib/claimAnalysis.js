@@ -14,6 +14,8 @@ const bilingual = {
   required: ["en", "fr"],
 };
 
+const VERDICTS = ["not_visible", "intact", "repair", "replace"];
+
 const CLAIM_SCHEMA = {
   type: "object",
   properties: {
@@ -21,21 +23,17 @@ const CLAIM_SCHEMA = {
     description: bilingual,
     severity: { type: "string", enum: ["low", "medium", "high"] },
     damage_location: bilingual,
-    estimated_parts: {
-      type: "array",
-      minItems: 1,
-      maxItems: 8,
-      items: {
-        type: "object",
-        properties: {
-          part: { type: "string", enum: PART_PRICES.map((p) => p._id) },
-          action: { type: "string", enum: ["repair", "replace"] },
-        },
-        required: ["part", "action"],
-      },
+    // A verdict on every part, instead of a free list from which the model
+    // sometimes forgets a part: the cost would change between two analyses
+    parts: {
+      type: "object",
+      properties: Object.fromEntries(
+        PART_PRICES.map((p) => [p._id, { type: "string", enum: VERDICTS }])
+      ),
+      required: PART_PRICES.map((p) => p._id),
     },
   },
-  required: ["title", "description", "severity", "damage_location", "estimated_parts"],
+  required: ["title", "description", "severity", "damage_location", "parts"],
 };
 
 // The model is unreliable on left/right, so it must not state a side:
@@ -50,10 +48,13 @@ The description (3 to 5 sentences) covers: damaged area (front/rear, upper/lower
 
 Never mention left, right, driver side or passenger side, in either language.
 
-estimated_parts lists each part that is visibly damaged, once, with the action:
+parts gives a verdict on every part. Check them one by one on the photo:
+- not_visible: outside the photo, hidden, or impossible to judge. This is the usual answer for most parts
+- intact: visible and undamaged
 - repair: scratches, paint damage or a light dent
 - replace: broken, torn, cracked or heavily deformed part
-Use front_structure or rear_structure only if deformation behind the body panels is visible. Do not list undamaged parts, and do not guess hidden damage. These parts must match the description.
+front_structure and rear_structure are not_visible unless you clearly see a bent metal beam or frame rail. Torn panels, dark gaps, exposed plastic and hanging trim are not structure.
+grille is not_visible unless the car has a separate grille and that grille itself is broken: an opening in the bumper is part of the bumper. fog_light is not_visible unless you see a broken lamp. Do not guess hidden damage. Every part described as damaged must be repair or replace here.
 
 Severity:
 - low: superficial cosmetic damage, vehicle drivable
@@ -82,12 +83,17 @@ export async function analyzeImage(base64Image) {
     think: false,
     stream: false,
     keep_alive: "10m",
-    options: { temperature: 0.2, num_ctx: 4096, num_predict: 1500 },
+    // As repeatable as possible: the same photo should give the same parts and cost
+    options: { temperature: 0, seed: 1, num_ctx: 4096, num_predict: 1500 },
   });
   if (data.done_reason === "length") {
     throw new Error("The model answer was truncated");
   }
-  return JSON.parse(data.response);
+  const { parts, ...analysis } = JSON.parse(data.response);
+  const estimated_parts = Object.entries(parts)
+    .filter(([, verdict]) => verdict === "repair" || verdict === "replace")
+    .map(([part, action]) => ({ part, action }));
+  return { ...analysis, estimated_parts };
 }
 
 export async function embedText(input) {

@@ -117,13 +117,31 @@ http://localhost:8081[http://localhost:8081] shows the MongoDB data in the brows
 
 NOTE: This is *not the official version of Compass*. It is https://github.com/haohanyang/compass-web[compass-web], a community port, used here because it can be started with Docker. The official version is the https://www.mongodb.com/try/download/compass[MongoDB Compass desktop application]. Both are used in the same way. To use the desktop application instead, connect it to `mongodb://user:pass@localhost:27017/?directConnection=true`.
 
+The *Indexes* tab of Compass web does not list the two search indexes, and its _Search and Vector Search_ link leads nowhere, as that page belongs to MongoDB Atlas. To see them, open the **`>_`** shell and run:
+
+[,javascript]
+----
+db.getSiblingDB('CarClaims').vehicle_damage.getSearchIndexes()
+----
+
+Both must show `status: 'READY'` and `queryable: true`.
+
 Compass web has no login, so it only answers on this computer, and it can edit or delete data. Its JSON import did not work with this dataset: use the command of step 3 instead.
+
+== Finding a claim
+
+*Find Claim* accepts plain sentences in English or French, such as "show me the claims about Tesla cars" or "pare-brise brisé":
+
+* A brand, a model or a policyholder is an exact filter on the submitted claims. The claims of the dataset have no known vehicle, so they are left out unless their text names the brand.
+* The damage is searched by meaning (`$vectorSearch`) and by words (`$search`), combined with `$rankFusion`. Results that are not similar enough are dropped, so a search can find nothing.
 
 == Repair costs
 
 The vision model never gives a price. It picks the damaged parts from a closed list and says whether to repair or replace each one; the API then computes the cost in euros, VAT included:
 
 `part price × brand coefficient + labour hours × hourly rate + paint`
+
+The model gives a verdict on every part, one by one, so the same photo gives nearly the same cost each time.
 
 The brand comes from the policyholder chosen when creating the claim, as an insurer already knows the vehicle. The claims of the dataset have no known brand, so their coefficient is 1.
 

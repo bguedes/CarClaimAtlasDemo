@@ -3,16 +3,14 @@ import {
   Box,
   Typography,
   Button,
-  MenuItem,
-  TextField,
   keyframes,
 } from "@mui/material";
 import PhotoCamera from "@mui/icons-material/PhotoCamera"; // Import an icon for the upload button
-import config from "../config";
 import { useI18n } from "../i18n";
 import InsuredVehicle from "../InsuredVehicle";
+import CustomerSelect from "../CustomerSelect";
 
-const CreateClaimView = () => {
+const CreateClaimView = ({ customerId, onCustomerChange }) => {
   const { t, tr } = useI18n();
   const [image, setImage] = useState(null);
   // Initialize the messages state as an empty array
@@ -20,22 +18,6 @@ const CreateClaimView = () => {
   const messagesEndRef = useRef(null);
   const [showSubmissionOptions, setShowSubmissionOptions] = useState(false);
   const [suggestedClaim, setSuggestedClaim] = useState(null);
-  const [customers, setCustomers] = useState([]);
-  const [customerId, setCustomerId] = useState("");
-  const [customersFailed, setCustomersFailed] = useState(false);
-
-  useEffect(() => {
-    fetch(`${config.API_BASE_URL}/customers`)
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        return response.json();
-      })
-      .then((data) => setCustomers(data.result))
-      .catch((error) => {
-        console.error("Failed to fetch customers:", error);
-        setCustomersFailed(true);
-      });
-  }, []);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -199,6 +181,7 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
       <Box
         sx={{
           width: "90vw",
+          maxWidth: "100%", // stay inside the centred container on wide screens
           height: "calc(100vh - 200px)",
           display: "flex",
           flexDirection: "column",
@@ -273,21 +256,11 @@ ${t("severity")}: ${t(`severity_${claim.severity}`)}`;
                 alignItems: "center",
               }}
             >
-              <TextField
-                select
-                label={t("chooseInsured")}
+              <CustomerSelect
                 value={customerId}
-                onChange={(event) => setCustomerId(event.target.value)}
-                error={customersFailed}
-                helperText={customersFailed && t("customersFailed")}
+                onChange={onCustomerChange}
                 sx={{ width: 380, maxWidth: "80vw", mb: 3 }}
-              >
-                {customers.map(({ _id, name, vehicle }) => (
-                  <MenuItem key={_id} value={_id}>
-                    {name} – {vehicle.brand} {vehicle.model} ({vehicle.year})
-                  </MenuItem>
-                ))}
-              </TextField>
+              />
               <input
                 disabled={!customerId}
                 accept="image/*"

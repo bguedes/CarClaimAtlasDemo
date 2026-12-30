@@ -83,6 +83,8 @@ const theme = createTheme({
 
 function App() {
   const [view, setView] = useState("home");
+  // The policyholder using the app, kept from one screen to the next
+  const [customerId, setCustomerId] = useState("");
   const { lang, setLang, t } = useI18n();
 
   const handleChangeView = (viewName) => {
@@ -131,10 +133,10 @@ function App() {
       </ViewWrapper>
 
       <ViewWrapper in={view === "createClaim"}>
-        <CreateClaimView />
+        <CreateClaimView customerId={customerId} onCustomerChange={setCustomerId} />
       </ViewWrapper>
       <ViewWrapper in={view === "myClaims"}>
-        <MyClaimsView />
+        <MyClaimsView customerId={customerId} onCustomerChange={setCustomerId} />
       </ViewWrapper>
 
       <ViewWrapper in={view === "manageClaim"}>

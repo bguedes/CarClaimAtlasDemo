@@ -12,10 +12,11 @@ import CloseIcon from "@mui/icons-material/Close";
 import config from "../config";
 import { useI18n } from "../i18n";
 import InsuredVehicle from "../InsuredVehicle";
+import CustomerSelect from "../CustomerSelect";
 
-const MyClaimsView = () => {
+const MyClaimsView = ({ customerId, onCustomerChange }) => {
   const { t, tr } = useI18n();
-  const [claims, setClaims] = useState([]);
+  const [claims, setClaims] = useState(null); // null: not loaded
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
 
@@ -30,12 +31,16 @@ const MyClaimsView = () => {
   };
 
   useEffect(() => {
-    // Fetch unhandled claims from the endpoint
+    if (!customerId) return undefined;
+    let current = true; // ignores a late answer for another policyholder
+
     const fetchClaims = async () => {
-      const response = await fetch(`${config.API_BASE_URL}/unhandledClaims`);
+      const response = await fetch(
+        `${config.API_BASE_URL}/unhandledClaims?customer_id=${encodeURIComponent(customerId)}`
+      );
       const data = await response.json();
 
-      console.log("API Response:", data); // Diagnostic
+      if (!current) return;
 
       if (data.success && Array.isArray(data.result)) {
         setClaims(data.result);
@@ -45,14 +50,19 @@ const MyClaimsView = () => {
       }
     };
 
+    setClaims(null);
     fetchClaims().catch(console.error); // Log errors to console
-  }, []); // Empty dependency array means this effect runs once on mount
+    return () => {
+      current = false;
+    };
+  }, [customerId]);
 
   return (
     <>
       <Box
         sx={{
           width: "90vw",
+          maxWidth: "100%", // stay inside the centred container on wide screens
           height: "calc(100vh - 200px)",
           display: "flex",
           flexDirection: "column",
@@ -64,11 +74,17 @@ const MyClaimsView = () => {
           padding: 2,
         }}
       >
-        <Typography variant="h4" component="h2" sx={{ mb: 4 }}>
+        <Typography variant="h4" component="h2" sx={{ mb: 3 }}>
           {t("myClaims")}
         </Typography>
+        <CustomerSelect
+          value={customerId}
+          onChange={onCustomerChange}
+          sx={{ width: "100%", maxWidth: 600, mb: 3, flexShrink: 0 }}
+        />
+        {claims?.length === 0 && <Typography>{t("noClaims")}</Typography>}
 
-        {claims.map((claim) => (
+        {claims?.map((claim) => (
           <Card
             key={claim._id}
             sx={{

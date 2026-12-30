@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { estimateRepair } from "./pricing.js";
-import { BRAND_RATES, CUSTOMERS, PART_PRICES } from "./demoData.js";
+import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "./demoData.js";
 
 const estimate = (parts, coefficient) => estimateRepair(parts, PART_PRICES, coefficient);
 const coefficientOf = (brand) => BRAND_RATES.find((b) => b._id === brand).coefficient;
@@ -52,4 +52,10 @@ test("repairing a repairable part never costs more than replacing it", () => {
     const cost = (action) => estimate([{ part: _id, action }]).cost_estimate;
     assert.ok(cost("repair") < cost("replace"), _id);
   }
+});
+
+test("a Tesla has no grille to replace, other brands do", () => {
+  const parts = [{ part: "hood", action: "replace" }, { part: "grille", action: "replace" }];
+  assert.deepEqual(partsOfBrand(parts, "Tesla"), [parts[0]]);
+  assert.deepEqual(partsOfBrand(parts, "BMW"), parts);
 });

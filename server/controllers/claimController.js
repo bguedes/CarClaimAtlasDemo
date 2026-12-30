@@ -6,7 +6,8 @@ import {
   embedText,
 } from "../lib/claimAnalysis.js";
 import { estimateRepair } from "../lib/pricing.js";
-import { BRAND_RATES, CUSTOMERS, PART_PRICES } from "../lib/demoData.js";
+import { mentions, parseSearch } from "../lib/searchQuery.js";
+import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../lib/demoData.js";
 
 // Import de la configuration de la base de données
 let db, customersCollection, partPricesCollection, brandRatesCollection;
@@ -82,7 +83,8 @@ const createClaim = asyncHandler(async (req, res) => {
 
     // 1. Analyser l'image (titre et description en anglais et en français)
     const imageAnalysis = await analyzeImage(base64Image);
-    const { description, severity, title, damage_location, estimated_parts } = imageAnalysis;
+    const { description, severity, title, damage_location } = imageAnalysis;
+    const estimated_parts = partsOfBrand(imageAnalysis.estimated_parts, customer.vehicle.brand);
 
     console.log('Image analysis completed:', { description, severity, title });
 
@@ -203,8 +205,76 @@ const getSimilarClaims = asyncHandler(async (req, res) => {
 
 
 
-// @desc Find claim by text search
-// @route POST /api/similarClaims
+// En dessous, la ressemblance ne veut rien dire : la recherche vectorielle renvoie
+// toujours les documents les plus proches, même pour "ordinateur" (0,45 avec bge-m3)
+const MIN_SIMILARITY = 0.5;
+const MAX_RESULTS = 10;
+
+const similarity = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+
+const claimText = ({ title, description }) =>
+  [title.en, title.fr, description.en, description.fr].join(" ");
+
+// Recherche hybride dans l'historique : sens (vecteurs) et mots (texte)
+async function searchHistory(damage, embedding) {
+  const claims = await vehicleDamageCollection
+    .aggregate([
+      {
+        $rankFusion: {
+          input: {
+            pipelines: {
+              meaning: [
+                {
+                  $vectorSearch: {
+                    index: "semantic_search_description",
+                    path: "embedding",
+                    queryVector: embedding,
+                    numCandidates: 200,
+                    limit: MAX_RESULTS,
+                  },
+                },
+              ],
+              words: [
+                {
+                  $search: {
+                    index: "description_index",
+                    text: {
+                      query: damage,
+                      path: ["description.en", "description.fr"],
+                      matchCriteria: "all",
+                    },
+                  },
+                },
+                { $match: { embedding: { $exists: true } } },
+                { $limit: MAX_RESULTS },
+              ],
+            },
+          },
+          scoreDetails: true,
+        },
+      },
+      { $addFields: { details: { $meta: "scoreDetails" } } },
+    ])
+    .toArray();
+
+  return claims
+    .filter(
+      ({ details, embedding: vector }) =>
+        details.details.some((d) => d.inputPipelineName === "words" && d.rank > 0) ||
+        similarity(vector, embedding) >= MIN_SIMILARITY
+    )
+    .map(({ details, ...claim }) => claim);
+}
+
+const keepRelevant = (claims, damage, embedding) =>
+  claims.filter(
+    (claim) =>
+      similarity(claim.embedding, embedding) >= MIN_SIMILARITY ||
+      damage.split(" ").every((word) => mentions(claimText(claim), word))
+  );
+
+// @desc Find claims by policyholder, vehicle and damage
+// @route POST /api/findClaim
 // @access Public
 const findClaim = asyncHandler(async (req, res) => {
   try {
@@ -212,55 +282,52 @@ const findClaim = asyncHandler(async (req, res) => {
       return res.status(503).json({ error: "Database not connected" });
     }
 
-    const searchTerm = req.body.searchTerm || req.body;
+    const { searchTerm } = req.body;
+    if (typeof searchTerm !== "string" || !searchTerm.trim()) {
+      return res.status(400).json({ success: false, error: "Missing searchTerm" });
+    }
 
-    const embedding = await embedText(searchTerm);
+    const customers = await customersCollection.find().toArray();
+    const { people, brands, models, damage } = parseSearch(searchTerm, customers);
+    const embedding = damage ? await embedText(damage) : null;
+    const byVehicle = brands.length > 0 || models.length > 0;
+    const criteria = [...people.map(({ name }) => name), ...brands, ...models];
 
-    const pipeline = [
-      {
-        $rankFusion: {
-            input: {
-              pipelines: {
-                  searchOne: [
-                      {
-                        $vectorSearch: {
-                          index: "semantic_search_description",
-                          path: "embedding",
-                          queryVector: embedding,
-                          numCandidates: 200,
-                          limit: 5,
-                        }
-                      }
-                  ],
-                  searchTwo: [
-                      {
-                        $search: {
-                          index: "description_index",
-                          text: {
-                            query: searchTerm,
-                            path: ["description.en", "description.fr"],
-                          },
-                        },
-                      },
-                      {
-                        $match: {
-                          embedding: { $exists: true },
-                        },
-                      }
-                  ],
-              }
-            }
-        }
-      },
-      { $limit: 7 }
-    ];
+    // Sinistres déclarés dans l'application : assuré et véhicule sont connus
+    const filter = {};
+    if (people.length > 0) filter["customer._id"] = { $in: people.map(({ _id }) => _id) };
+    if (brands.length > 0) filter["customer.vehicle.brand"] = { $in: brands };
+    if (models.length > 0) filter["customer.vehicle.model"] = { $in: models };
+    let declared = await unhandledClaimsCollection.find(filter).sort({ _id: -1 }).toArray();
+    if (damage) declared = keepRelevant(declared, damage, embedding);
 
+    // Historique : ni assuré ni véhicule, sauf si le texte cite la marque
+    let history = [];
+    if (byVehicle && people.length === 0) {
+      const names = [...brands, ...models];
+      const texts = await vehicleDamageCollection
+        .find({}, { projection: { title: 1, description: 1 } })
+        .toArray();
+      const ids = texts
+        .filter((claim) => names.every((name) => mentions(claimText(claim), name)))
+        .map(({ _id }) => _id);
+      history = await vehicleDamageCollection.find({ _id: { $in: ids } }).toArray();
+      if (damage) history = keepRelevant(history, damage, embedding);
+    } else if (criteria.length === 0 && damage) {
+      history = await searchHistory(damage, embedding);
+    }
 
-    const result = await vehicleDamageCollection.aggregate(pipeline).toArray();
+    // Les plus ressemblants d'abord
+    const result = [...declared, ...history];
+    if (damage) {
+      const scores = new Map(result.map((claim) => [claim, similarity(claim.embedding, embedding)]));
+      result.sort((a, b) => scores.get(b) - scores.get(a));
+    }
 
     res.status(200).json({
       success: true,
-      result,
+      criteria,
+      result: result.slice(0, MAX_RESULTS),
     });
   } catch (error) {
     console.error("Error in findClaim:", error);
@@ -310,8 +377,8 @@ const submitClaim = asyncHandler(async (req, res) => {
 
 
 
-// @desc Get all unhandled claims
-// @route GET /api/unhandledClaims
+// @desc Get the submitted claims, all or those of one policyholder
+// @route GET /api/unhandledClaims?customer_id=
 // @access Public
 const getUnhandledClaims = asyncHandler(async (req, res) => {
   try {
@@ -319,7 +386,10 @@ const getUnhandledClaims = asyncHandler(async (req, res) => {
       return res.status(503).json({ error: "Database not connected" });
     }
 
-    const result = await unhandledClaimsCollection.find({}).toArray();
+    // Avec customer_id : seulement les sinistres de cet assuré ; sans : tous (gestionnaire)
+    const { customer_id } = req.query;
+    const filter = customer_id === undefined ? {} : { "customer._id": String(customer_id) };
+    const result = await unhandledClaimsCollection.find(filter).toArray();
 
     console.error("getUnhandledClaims - result : ", result);
 

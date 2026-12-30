@@ -14,16 +14,20 @@ import SearchIcon from "@mui/icons-material/Search";
 import config from "../config";
 import { useI18n } from "../i18n";
 import CostBreakdown from "../CostBreakdown";
+import InsuredVehicle from "../InsuredVehicle";
 
 const FindClaimView = () => {
   const { t, tr, money } = useI18n();
-  const [claims, setClaims] = useState([]);
+  const [claims, setClaims] = useState(null); // null: no search yet
+  const [criteria, setCriteria] = useState([]);
+  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [similarClaims, setSimilarClaims] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
 
-  const handleSearch = async () => {
+  const handleSearch = async (event) => {
+    event.preventDefault();
     // Validate input
     if (!searchTerm.trim()) return;
 
@@ -45,15 +49,21 @@ const FindClaimView = () => {
       const fetchedClaims = await response.json();
       //console.log(`findClaimView - fetchedClaims : ${fetchedClaims.result} similar claims`);
       setClaims(fetchedClaims.result);
+      setCriteria(fetchedClaims.criteria);
+      setFailed(false);
     } catch (error) {
       console.error("Failed to fetch claims:", error);
-      // Optionally, update UI to reflect that the search failed
+      setClaims(null);
+      setFailed(true);
     }
   };
 
   const handleOpen = async (claim) => {
     // Define the request body
-    const requestBody = { embedding: claim.embedding, skip: 1, limit: 4 };
+    // An older claim is its own closest match: skip it
+    const requestBody = claim.customer
+      ? { embedding: claim.embedding, limit: 3 }
+      : { embedding: claim.embedding, skip: 1, limit: 4 };
 
     try {
       //const response = await fetch(`${config.API_BASE_URL}/similarClaims`, {
@@ -93,10 +103,11 @@ const FindClaimView = () => {
       <Box
         sx={{
           width: "90vw",
+          maxWidth: "100%", // stay inside the centred container on wide screens
           height: "calc(100vh - 200px)",
           display: "flex",
           flexDirection: "column",
-          overflow: "scroll",
+          overflow: "auto",
           backgroundColor: "#f0f2f5",
           borderRadius: "10px",
           margin: "auto",
@@ -104,7 +115,11 @@ const FindClaimView = () => {
           padding: 2,
         }}
       >
-        <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
+        <Box
+          component="form"
+          onSubmit={handleSearch}
+          sx={{ display: "flex", justifyContent: "center", p: 2 }}
+        >
           <TextField
             id="search-field"
             label={t("searchClaims")}
@@ -113,13 +128,20 @@ const FindClaimView = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
             sx={{ marginRight: 1, width: "100%" }}
           />
-          <IconButton aria-label={t("search")} onClick={handleSearch}>
+          <IconButton type="submit" aria-label={t("search")}>
             <SearchIcon />
           </IconButton>
         </Box>
-        <Typography variant="h4" component="h2" sx={{ mb: 4 }}>
+        <Typography variant="h4" component="h2" sx={{ mb: 2 }}>
           {t("claims")}
         </Typography>
+        {failed && <Typography color="error">{t("searchFailed")}</Typography>}
+        {claims && criteria.length > 0 && (
+          <Typography sx={{ mb: 2 }}>
+            {t("searchCriteria", { criteria: criteria.join(", ") })}
+          </Typography>
+        )}
+        {claims?.length === 0 && <Typography>{t("noMatch")}</Typography>}
 
         {Array.isArray(claims) && claims.map((claim) => (
           <Card
@@ -145,6 +167,7 @@ const FindClaimView = () => {
                 <Typography component="div" variant="h5">
                   {tr(claim.title)}
                 </Typography>
+                <InsuredVehicle customer={claim.customer} />
               </CardContent>
             </Box>
           </Card>

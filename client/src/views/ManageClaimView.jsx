@@ -124,6 +124,7 @@ const ManageClaimView = () => {
       <Box
         sx={{
           width: "90vw",
+          maxWidth: "100%", // stay inside the centred container on wide screens
           height: "calc(100vh - 200px)",
           display: "flex",
           flexDirection: "column",
