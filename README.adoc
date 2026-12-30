@@ -19,13 +19,13 @@ The stack runs entirely on your laptop with Docker:
 * React frontend (port `8080`)
 * Node.js API (port `9090`)
 * MongoDB Atlas Local (port `27017`)
+* MongoDB Compass in the browser (port `8081`)
 * Ollama on the host for the AI models (port `11434`)
 
 == What you need to install (once)
 
 . **Docker Desktop** — https://www.docker.com/products/docker-desktop/[download]. Launch it and wait for the whale icon to be steady.
 . **Git** — https://git-scm.com/downloads[download].
-. **MongoDB Compass** — https://www.mongodb.com/try/download/compass[download]. Used to import the dataset and create the indexes.
 . **Ollama** — https://ollama.com/download[download]. Use a recent version (tested with 0.40.26; 0.19 is too old for `gemma4`). Once installed, pull the two models the demo uses, about 9 GB in total:
 +
 [,console]
@@ -53,23 +53,15 @@ cd CarClaimAtlasDemo
 docker compose up -d --build
 ----
 
-This starts the frontend, the API and MongoDB. The first run downloads images and takes a few minutes.
+This starts the frontend, the API, MongoDB and Compass. The first run downloads images and takes a few minutes.
 
-=== 3. Import the dataset with Compass
-
-Open *MongoDB Compass* and connect with this URI:
+=== 3. Import the dataset
 
 [,console]
 ----
-mongodb://user:pass@localhost:27017/?directConnection=true
+docker compose cp init/dataset/CarClaims.vehicle_damage.json mongodb:/tmp/claims.json
+docker compose exec mongodb mongoimport --uri "mongodb://user:pass@localhost:27017/?directConnection=true" --authenticationDatabase admin --db CarClaims --collection vehicle_damage --jsonArray --file /tmp/claims.json
 ----
-
-Then:
-
-. Create the database **`CarClaims`** with a collection **`vehicle_damage`**.
-. Select the collection, click *Add Data → Import JSON file*, and pick:
-+
-`init/dataset/CarClaims.vehicle_damage.json`
 
 That's it — no LLM needed to load the data.
 
@@ -79,7 +71,7 @@ NOTE: Repair costs are demo data, not real quotes. See <<Repair costs>>.
 
 === 4. Create the two Atlas Search indexes
 
-In Compass, click the **`>_MONGOSH`** button at the bottom and paste:
+Open Compass at http://localhost:8081[http://localhost:8081], point at `mongodb:27017` and click *Connect*, then the **`>_`** icon on the same line. Paste this and press Enter:
 
 [,javascript]
 ----
@@ -109,6 +101,14 @@ http://localhost:8080[http://localhost:8080]
 To show the same app inside a simulated smartphone, open http://localhost:8080/smartphone.html[http://localhost:8080/smartphone.html]. It works in any browser, with no extension. You can choose the phone model.
 
 Done.
+
+== Browse the data with Compass
+
+http://localhost:8081[http://localhost:8081] shows the MongoDB data in the browser, with nothing to install. Click *Connect* next to `mongodb:27017`, then open the `CarClaims` database.
+
+NOTE: This is *not the official version of Compass*. It is https://github.com/haohanyang/compass-web[compass-web], a community port, used here because it can be started with Docker. The official version is the https://www.mongodb.com/try/download/compass[MongoDB Compass desktop application]. Both are used in the same way. To use the desktop application instead, connect it to `mongodb://user:pass@localhost:27017/?directConnection=true`.
+
+Compass web has no login, so it only answers on this computer, and it can edit or delete data. Its JSON import did not work with this dataset: use the command of step 3 instead.
 
 == Repair costs
 
