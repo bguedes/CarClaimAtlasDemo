@@ -16,6 +16,7 @@ async function main() {
     "../server/lib/claimAnalysis.js"
   );
   const { estimateRepair } = await import("../server/lib/pricing.js");
+  const { damageZone } = await import("../server/lib/damageZone.js");
   const { PART_PRICES } = await import("../server/lib/demoData.js");
   const args = process.argv.slice(2);
   const limit = Number(args.find((a) => a.startsWith("--limit="))?.split("=")[1] ?? Infinity);
@@ -40,6 +41,7 @@ async function main() {
       const claim = {
         _id: old._id,
         ...analysis,
+        damage_zone: damageZone(analysis),
         ...estimateRepair(analysis.estimated_parts, PART_PRICES),
         embedding: await embedDescription(analysis.description),
         embedding_model: EMBEDDING_MODEL(),

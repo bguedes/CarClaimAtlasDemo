@@ -31,6 +31,7 @@ async function main() {
   const { analyzeImage, embedDescription, EMBEDDING_MODEL, VECTOR_INDEX, TEXT_INDEX } =
     await import("../server/lib/claimAnalysis.js");
   const { estimateRepair } = await import("../server/lib/pricing.js");
+  const { damageZone } = await import("../server/lib/damageZone.js");
   const { PART_PRICES } = await import("../server/lib/demoData.js");
 
   const client = await MongoClient.connect(dbConnectionString);
@@ -48,6 +49,7 @@ async function main() {
       const claim = await analyzeImage(base64Image);
       await collection.insertOne({
         ...claim,
+        damage_zone: damageZone(claim),
         ...estimateRepair(claim.estimated_parts, PART_PRICES), // brand unknown
         embedding: await embedDescription(claim.description),
         embedding_model: EMBEDDING_MODEL(),

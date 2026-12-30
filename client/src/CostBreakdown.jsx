@@ -21,7 +21,8 @@ const CostBreakdown = ({ claim }) => {
   return (
     <>
       <InsuredVehicle customer={customer} />
-      {lines && (
+      {lines?.length === 0 && <Typography sx={{ mt: 2 }}>{t("noEstimate")}</Typography>}
+      {lines?.length > 0 && (
         <>
           <Table size="small" sx={{ mt: 2, "& th, & td": { px: 0.5 } }}>
             <TableHead>

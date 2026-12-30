@@ -1,10 +1,13 @@
 import asyncHandler from "../middleware/asyncHandler.js";
 import { ObjectId } from "mongodb";
 import {
+  TEXT_INDEX,
+  VECTOR_INDEX,
   analyzeImage,
   embedDescription,
   embedText,
 } from "../lib/claimAnalysis.js";
+import { damageZone, isOnlyZone, zonesInQuery } from "../lib/damageZone.js";
 import { estimateRepair } from "../lib/pricing.js";
 import { mentions, parseSearch } from "../lib/searchQuery.js";
 import { BRAND_RATES, CUSTOMERS, PART_PRICES, partsOfBrand } from "../lib/demoData.js";
@@ -30,6 +33,9 @@ export const initializeCollections = async (
   await addMissing(customersCollection, CUSTOMERS);
   await addMissing(partPricesCollection, PART_PRICES);
   await addMissing(brandRatesCollection, BRAND_RATES);
+  await addMissingZones(vehicleDamageCollection);
+  await addMissingZones(unhandledClaimsCollection);
+  await updateOldIndexes();
 };
 
 const addMissing = (collection, documents) =>
@@ -47,6 +53,35 @@ async function estimateForCustomer(customer, estimatedParts) {
   ]);
   return estimateRepair(estimatedParts, partPrices, brandRate?.coefficient);
 }
+
+// Sinistres enregistrés avant l'ajout du côté : le compléter, sinon le filtre les cacherait
+const addMissingZones = async (collection) => {
+  const claims = await collection
+    .find({ damage_zone: { $exists: false } }, { projection: { damage_location: 1, estimated_parts: 1 } })
+    .toArray();
+  if (claims.length === 0) return;
+  await collection.bulkWrite(
+    claims.map((claim) => ({
+      updateOne: { filter: { _id: claim._id }, update: { $set: { damage_zone: damageZone(claim) } } },
+    }))
+  );
+  console.log(`Front/rear side added to ${claims.length} claims`);
+};
+
+// Index créés avant l'ajout du côté : le filtre y échouerait. Un index absent reste absent (README).
+const updateOldIndexes = async () => {
+  try {
+    const existing = await vehicleDamageCollection.listSearchIndexes().toArray();
+    for (const { name, definition } of [VECTOR_INDEX, TEXT_INDEX]) {
+      const old = existing.find((index) => index.name === name);
+      if (!old || JSON.stringify(old.latestDefinition).includes("damage_zone")) continue;
+      await vehicleDamageCollection.updateSearchIndex(name, definition);
+      console.log(`Search index ${name} updated with the front/rear filter`);
+    }
+  } catch (error) {
+    console.warn("Could not check the search indexes:", error.message);
+  }
+};
 
 const findCustomer = (id) =>
   typeof id === "string" ? customersCollection.findOne({ _id: id }) : null;
@@ -216,7 +251,14 @@ const claimText = ({ title, description }) =>
   [title.en, title.fr, description.en, description.fr].join(" ");
 
 // Recherche hybride dans l'historique : sens (vecteurs) et mots (texte)
-async function searchHistory(damage, embedding) {
+// Le côté (avant/arrière) est un filtre exact, appliqué pendant les deux recherches
+async function searchHistory(damage, embedding, zones) {
+  const bySide = zones.length > 0;
+  const text = {
+    query: damage,
+    path: ["description.en", "description.fr"],
+    matchCriteria: "all",
+  };
   const claims = await vehicleDamageCollection
     .aggregate([
       {
@@ -231,6 +273,7 @@ async function searchHistory(damage, embedding) {
                     queryVector: embedding,
                     numCandidates: 200,
                     limit: MAX_RESULTS,
+                    ...(bySide && { filter: { damage_zone: { $in: zones } } }),
                   },
                 },
               ],
@@ -238,11 +281,14 @@ async function searchHistory(damage, embedding) {
                 {
                   $search: {
                     index: "description_index",
-                    text: {
-                      query: damage,
-                      path: ["description.en", "description.fr"],
-                      matchCriteria: "all",
-                    },
+                    ...(bySide
+                      ? {
+                          compound: {
+                            must: [{ text }],
+                            filter: [{ in: { path: "damage_zone", value: zones } }],
+                          },
+                        }
+                      : { text }),
                   },
                 },
                 { $match: { embedding: { $exists: true } } },
@@ -260,6 +306,7 @@ async function searchHistory(damage, embedding) {
   return claims
     .filter(
       ({ details, embedding: vector }) =>
+        isOnlyZone(damage) ||
         details.details.some((d) => d.inputPipelineName === "words" && d.rank > 0) ||
         similarity(vector, embedding) >= MIN_SIMILARITY
     )
@@ -269,6 +316,7 @@ async function searchHistory(damage, embedding) {
 const keepRelevant = (claims, damage, embedding) =>
   claims.filter(
     (claim) =>
+      isOnlyZone(damage) ||
       similarity(claim.embedding, embedding) >= MIN_SIMILARITY ||
       damage.split(" ").every((word) => mentions(claimText(claim), word))
   );
@@ -289,6 +337,8 @@ const findClaim = asyncHandler(async (req, res) => {
 
     const customers = await customersCollection.find().toArray();
     const { people, brands, models, damage } = parseSearch(searchTerm, customers);
+    // "Tesla avant" : une fois la marque retirée, il ne reste que le côté
+    const zones = zonesInQuery(isOnlyZone(damage) ? damage : searchTerm);
     const embedding = damage ? await embedText(damage) : null;
     const byVehicle = brands.length > 0 || models.length > 0;
     const criteria = [...people.map(({ name }) => name), ...brands, ...models];
@@ -298,6 +348,8 @@ const findClaim = asyncHandler(async (req, res) => {
     if (people.length > 0) filter["customer._id"] = { $in: people.map(({ _id }) => _id) };
     if (brands.length > 0) filter["customer.vehicle.brand"] = { $in: brands };
     if (models.length > 0) filter["customer.vehicle.model"] = { $in: models };
+    const inZone = zones.length > 0 ? { damage_zone: { $in: zones } } : {};
+    Object.assign(filter, inZone);
     let declared = await unhandledClaimsCollection.find(filter).sort({ _id: -1 }).toArray();
     if (damage) declared = keepRelevant(declared, damage, embedding);
 
@@ -306,7 +358,7 @@ const findClaim = asyncHandler(async (req, res) => {
     if (byVehicle && people.length === 0) {
       const names = [...brands, ...models];
       const texts = await vehicleDamageCollection
-        .find({}, { projection: { title: 1, description: 1 } })
+        .find(inZone, { projection: { title: 1, description: 1 } })
         .toArray();
       const ids = texts
         .filter((claim) => names.every((name) => mentions(claimText(claim), name)))
@@ -314,7 +366,7 @@ const findClaim = asyncHandler(async (req, res) => {
       history = await vehicleDamageCollection.find({ _id: { $in: ids } }).toArray();
       if (damage) history = keepRelevant(history, damage, embedding);
     } else if (criteria.length === 0 && damage) {
-      history = await searchHistory(damage, embedding);
+      history = await searchHistory(damage, embedding, zones);
     }
 
     // Les plus ressemblants d'abord
@@ -327,6 +379,7 @@ const findClaim = asyncHandler(async (req, res) => {
     res.status(200).json({
       success: true,
       criteria,
+      zones,
       result: result.slice(0, MAX_RESULTS),
     });
   } catch (error) {
@@ -357,6 +410,7 @@ const submitClaim = asyncHandler(async (req, res) => {
     // Le client et les montants viennent de la base, pas du navigateur
     claimData.customer = customer;
     Object.assign(claimData, await estimateForCustomer(customer, claimData.estimated_parts));
+    claimData.damage_zone = damageZone(claimData);
     claimData.handled = false;
     claimData.createdAt = new Date();
     claimData.status = "pending";

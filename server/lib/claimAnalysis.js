@@ -74,12 +74,64 @@ async function ollama(path, body) {
   return data;
 }
 
+// The main analysis often calls a flat tire normal. Asked about the tires only, the
+// model sees it, as long as it first says whether the ground contact is in the photo.
+const TIRE_PROMPT = `Look only at the tires of the vehicle in this photo.
+A tire is flat when its lower part is squashed on the ground: the sidewall bulges or folds at the bottom, and the rim is much closer to the ground than to the top of the tire. A tire that is round down to the ground is normal.
+ground_contact: is the place where a tire touches the ground clearly visible in the photo? If it is cut off by the edge of the photo, hidden or in the dark, answer false.
+observation: one sentence comparing the height of rubber below the rim with the height above or beside it.
+tire: not_visible if ground_contact is false, otherwise normal or flat. If in doubt, normal.`;
+
+const TIRE_SCHEMA = {
+  type: "object",
+  properties: {
+    ground_contact: { type: "boolean" },
+    observation: text,
+    tire: { type: "string", enum: ["not_visible", "normal", "flat"] },
+  },
+  required: ["ground_contact", "observation", "tire"],
+};
+
+const FLAT_TIRE = `
+
+A close check of this photo has established that a tire is flat. Take it as a fact: say it in the title and the description (flat tire = pneu à plat), never call that tire normal, and give wheel the verdict replace. Severity is at least medium, as the vehicle cannot be driven.`;
+
+const isDamaged = ({ estimated_parts }, part) => estimated_parts.some((p) => p.part === part);
+
+// Only when it matters, as this second look takes a few seconds and can be wrong too
+export const needsTireCheck = (analysis) =>
+  !isDamaged(analysis, "wheel") &&
+  (analysis.estimated_parts.length === 0 ||
+    /\b(wheel|tire|tyre)/i.test(`${analysis.title.en} ${analysis.damage_location.en}`));
+
 export async function analyzeImage(base64Image) {
+  const analysis = await describeClaim(base64Image, PROMPT);
+  if (!needsTireCheck(analysis)) return analysis;
+
+  const { tire } = await askAboutImage(base64Image, TIRE_PROMPT, TIRE_SCHEMA);
+  if (tire !== "flat") return analysis;
+
+  const corrected = await describeClaim(base64Image, PROMPT + FLAT_TIRE);
+  if (!isDamaged(corrected, "wheel")) {
+    corrected.estimated_parts.push({ part: "wheel", action: "replace" });
+  }
+  return corrected;
+}
+
+async function describeClaim(base64Image, prompt) {
+  const { parts, ...analysis } = await askAboutImage(base64Image, prompt, CLAIM_SCHEMA);
+  const estimated_parts = Object.entries(parts)
+    .filter(([, verdict]) => verdict === "repair" || verdict === "replace")
+    .map(([part, action]) => ({ part, action }));
+  return { ...analysis, estimated_parts };
+}
+
+async function askAboutImage(base64Image, prompt, format) {
   const data = await ollama("/api/generate", {
     model: LLM_MODEL(),
-    prompt: PROMPT,
+    prompt,
     images: [base64Image],
-    format: CLAIM_SCHEMA,
+    format,
     think: false,
     stream: false,
     keep_alive: "10m",
@@ -89,11 +141,7 @@ export async function analyzeImage(base64Image) {
   if (data.done_reason === "length") {
     throw new Error("The model answer was truncated");
   }
-  const { parts, ...analysis } = JSON.parse(data.response);
-  const estimated_parts = Object.entries(parts)
-    .filter(([, verdict]) => verdict === "repair" || verdict === "replace")
-    .map(([part, action]) => ({ part, action }));
-  return { ...analysis, estimated_parts };
+  return JSON.parse(data.response);
 }
 
 export async function embedText(input) {
@@ -115,6 +163,7 @@ export const VECTOR_INDEX = {
   definition: {
     fields: [
       { type: "vector", path: "embedding", numDimensions: 1024, similarity: "dotProduct" },
+      { type: "filter", path: "damage_zone" }, // see damageZone.js
     ],
   },
 };
@@ -125,6 +174,7 @@ export const TEXT_INDEX = {
     mappings: {
       dynamic: false,
       fields: {
+        damage_zone: { type: "token" },
         description: {
           type: "document",
           fields: {

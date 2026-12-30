@@ -112,6 +112,9 @@ const ManageClaimView = () => {
     fetchClaims().catch(console.error); // Log errors to console
   }, []); // Empty dependency array means this effect runs once on mount
 
+  // Nothing to approve when the AI found no damaged part
+  const hasEstimate = selectedClaim?.cost_breakdown?.length !== 0;
+
   let averageCostEstimate = 0;
   if (similarClaims.length > 0) {
     averageCostEstimate =
@@ -261,6 +264,7 @@ const ManageClaimView = () => {
               variant="contained"
               sx={{ width: "100%" }} // Makes the button wide
               onClick={handleApplyEstimate} // Closes the modal
+              disabled={!hasEstimate}
             >
               {t("applyEstimate")}
             </Button>

@@ -88,7 +88,7 @@ use('CarClaims');
 
 db.vehicle_damage.createSearchIndex(
   "description_index",
-  { mappings: { dynamic: false, fields: { description: { type: "document", fields: {
+  { mappings: { dynamic: false, fields: { damage_zone: { type: "token" }, description: { type: "document", fields: {
     en: { type: "string", analyzer: "lucene.english" },
     fr: { type: "string", analyzer: "lucene.french" }
   } } } } }
@@ -97,7 +97,10 @@ db.vehicle_damage.createSearchIndex(
 db.vehicle_damage.createSearchIndex(
   "semantic_search_description",
   "vectorSearch",
-  { fields: [{ type: "vector", path: "embedding", numDimensions: 1024, similarity: "dotProduct" }] }
+  { fields: [
+    { type: "vector", path: "embedding", numDimensions: 1024, similarity: "dotProduct" },
+    { type: "filter", path: "damage_zone" }
+  ] }
 );
 ----
 
@@ -126,6 +129,7 @@ Compass web has no login, so it only answers on this computer, and it can edit o
 *Find Claim* accepts plain sentences in English or French, such as "show me the claims about Tesla cars" or "pare-brise brisé":
 
 * A brand, a model or a policyholder is an exact filter on the submitted claims. The claims of the dataset have no known vehicle, so they are left out unless their text names the brand.
+* The damaged side ("rear collision", "aile avant") is an exact filter too, on the `damage_zone` field, applied inside both searches. Vectors cannot tell front from rear, as both descriptions mean nearly the same. Claims whose side is unknown, such as a scratched door, are left out of these searches.
 * The damage is searched by meaning (`$vectorSearch`) and by words (`$search`), combined with `$rankFusion`. Results that are not similar enough are dropped, so a search can find nothing.
 
 == Repair costs
@@ -135,6 +139,8 @@ The vision model never gives a price. It picks the damaged parts from a closed l
 `part price × brand coefficient + labour hours × hourly rate + paint`
 
 The model gives a verdict on every part, one by one, so the same photo gives nearly the same cost each time.
+
+It often misses flat tires. When a claim is about a wheel, or when no damaged part was found, the API asks a second question about the tires only. If there is still no damaged part, the claims handler sees that an expert must inspect the vehicle, instead of a cost of 0.
 
 The brand comes from the policyholder chosen when creating the claim, as an insurer already knows the vehicle. The claims of the dataset have no known brand, so their coefficient is 1.
 
