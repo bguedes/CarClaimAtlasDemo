@@ -106,6 +106,8 @@ Wait until both indexes show status `READY` (a minute or two).
 
 http://localhost:8080[http://localhost:8080]
 
+To show the same app inside a simulated smartphone, open http://localhost:8080/smartphone.html[http://localhost:8080/smartphone.html]. It works in any browser, with no extension. You can choose the phone model and display a second phone, for example one for the policyholder and one for the claims handler.
+
 Done.
 
 == Repair costs
