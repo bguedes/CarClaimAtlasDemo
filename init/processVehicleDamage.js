@@ -11,25 +11,10 @@ const DATASET = path.join(__dirname, "dataset");
 const listImages = (folder) =>
   fs.readdirSync(folder).filter((file) => /\.(jpe?g|png|webp)$/i.test(file));
 
-async function ensureIndexes(db, collection, indexes) {
-  const found = await db.listCollections({ name: collection.collectionName }).toArray();
-  if (found.length === 0) await db.createCollection(collection.collectionName);
-
-  const existing = (await collection.listSearchIndexes().toArray()).map((i) => i.name);
-  for (const index of indexes) {
-    if (existing.includes(index.name)) {
-      await collection.updateSearchIndex(index.name, index.definition);
-      console.log(`Search index ${index.name} updated`);
-    } else {
-      await collection.createSearchIndex(index);
-      console.log(`Search index ${index.name} created`);
-    }
-  }
-}
-
 async function main() {
-  const { analyzeImage, embedDescription, EMBEDDING_MODEL, VECTOR_INDEX, TEXT_INDEX } =
+  const { analyzeImage, embedDescription, EMBEDDING_MODEL } =
     await import("../server/lib/claimAnalysis.js");
+  const { ensureIndexes } = await import("../server/lib/searchIndexes.js");
   const { estimateRepair } = await import("../server/lib/pricing.js");
   const { damageZone } = await import("../server/lib/damageZone.js");
   const { PART_PRICES } = await import("../server/data/demoData.js");
@@ -38,7 +23,7 @@ async function main() {
   try {
     const db = client.db(process.env.DB_NAME);
     const collection = db.collection(process.env.COLLECTION_NAME);
-    await ensureIndexes(db, collection, [VECTOR_INDEX, TEXT_INDEX]);
+    await ensureIndexes(db, collection);
 
     for (const image of listImages(DATASET)) {
       if (await collection.findOne({ image_path: image }, { projection: { _id: 1 } })) {

@@ -35,17 +35,47 @@ To replay it, use link:docs/tesla-accident.jpg[this photo] with the policyholder
 
 . **Docker Desktop** — https://www.docker.com/products/docker-desktop/[download]. Launch it and wait for the whale icon to be steady.
 . **Git** — https://git-scm.com/downloads[download].
-. **Ollama** — https://ollama.com/download[download]. Use a recent version (tested with 0.40.26; 0.19 is too old for `gemma4`). Once installed, pull the two models the demo uses, about 9 GB in total:
-+
+. **Ollama** — https://ollama.com/download[download]. Use a recent version (tested with 0.40.26; 0.19 is too old for `gemma4`).
+
+The demo uses two AI models, `gemma4:12b` and `bge-m3`, about 9 GB to download in total. `gemma4:12b` takes about 10 GB of memory once loaded. On a smaller machine, install by hand, pull `qwen3.5:9b` instead and set `LLM_MODEL` in `docker-compose.yml`: it is lighter and faster, but its descriptions are less accurate.
+
+== Quick start: one script
+
+Start Docker Desktop, then run these commands.
+
+macOS, or Linux with Docker Desktop:
+
 [,console]
 ----
-ollama pull gemma4:12b
-ollama pull bge-m3
+git clone https://github.com/bguedes/CarClaimAtlasDemo.git
+cd CarClaimAtlasDemo
+./setup-car-claim.sh
 ----
-+
-`gemma4:12b` takes about 10 GB of memory once loaded. On a smaller machine, pull `qwen3.5:9b` instead and set `LLM_MODEL` in `docker-compose.yml`: it is lighter and faster, but its descriptions are less accurate.
 
-== Run the demo (5 steps)
+Windows (PowerShell):
+
+[,console]
+----
+git clone https://github.com/bguedes/CarClaimAtlasDemo.git
+cd CarClaimAtlasDemo
+powershell -ExecutionPolicy Bypass -File .\setup-car-claim.ps1
+----
+
+The script does the whole installation:
+
+. checks Docker and Ollama, and starts Ollama if needed;
+. downloads the two AI models if they are missing;
+. starts MongoDB and imports the example claims if there are none;
+. builds and starts the API, the web app and Compass;
+. creates the two search indexes and waits until they are ready.
+
+The first run takes a while, mostly to download the models. You can run the script again at any time: it keeps your data.
+
+Then open http://localhost:8080[http://localhost:8080]. For the smartphone view, see <<open-the-demo,step 5>>.
+
+== Install by hand (5 steps)
+
+The same installation, one command at a time. Skip this part if you used the script.
 
 === 1. Clone the project
 
@@ -55,10 +85,12 @@ git clone https://github.com/bguedes/CarClaimAtlasDemo.git
 cd CarClaimAtlasDemo
 ----
 
-=== 2. Start the containers
+=== 2. Download the models and start the containers
 
 [,console]
 ----
+ollama pull gemma4:12b
+ollama pull bge-m3
 docker compose up -d --build
 ----
 
@@ -106,6 +138,7 @@ db.vehicle_damage.createSearchIndex(
 
 Wait until both indexes show status `READY` (a minute or two).
 
+[[open-the-demo]]
 === 5. Open the demo
 
 http://localhost:8080[http://localhost:8080]
@@ -122,7 +155,7 @@ NOTE: This is *not the official version of Compass*. It is https://github.com/ha
 
 To see the two search indexes, open the `vehicle_damage` collection, then *Indexes*, and choose *Search Indexes* on the right. Both must be `READY`. compass-web hides this view by default; `docker-compose.yml` turns it on when the container starts.
 
-Compass web has no login, so it only answers on this computer, and it can edit or delete data. Its JSON import did not work with this dataset: use the command of step 3 instead.
+Compass web has no login, so it only answers on this computer, and it can edit or delete data. Its JSON import did not work with this dataset: use the setup script or the command of step 3 instead.
 
 == Finding a claim
 
@@ -170,8 +203,11 @@ These values are not a real price list. A fitted windshield falls within the 202
 | `server/data/`        | Fictitious policyholders, part prices and brand coefficients. Also used by `init/`
 | `server/lib/`         | The rules of the demo: questions to the AI, prices, search. Also used by `init/`
 | `server/test/`        | Automatic checks of these rules, run with `npm test`. The app does not use them
+| `server/createIndexes.js` | Creates the search indexes. Run by the setup scripts
 | `init/`               | The example claims, and the scripts that build them
+| `data/`               | Photos of damaged cars to try the demo, by policyholder's car
 | `docs/`               | Illustrated guides and videos
+| `setup-car-claim.sh`, `setup-car-claim.ps1` | Install and start the whole demo
 |===
 
 == Useful commands
