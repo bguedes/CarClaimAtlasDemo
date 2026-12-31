@@ -19,7 +19,7 @@ The stack runs entirely on your laptop with Docker:
 * React frontend (port `8080`)
 * Node.js API (port `9090`)
 * MongoDB Atlas Local (port `27017`)
-* MongoDB Compass in the browser (port `8081`)
+* MongoDB Compass in the browser (port `8083`)
 * Ollama on the host for the AI models (port `11434`)
 
 == See the demo
@@ -29,7 +29,9 @@ A policyholder reports an accident from a smartphone, then a claims handler proc
 * English: link:docs/demo-clairoute-en.pdf[illustrated guide (PDF)], link:docs/demo-clairoute-en.mp4[video]
 * Français : link:docs/demo-clairoute-fr.pdf[guide illustré (PDF)], link:docs/demo-clairoute-fr.mp4[vidéo]
 
-To replay it, use link:docs/tesla-accident.jpg[this photo] with the policyholder Morgan Dubois. The photo is https://commons.wikimedia.org/wiki/File:Crashed_Tesla_Model_X,_Nether_Street,_Finchley,_July_2021_04.jpg["Crashed Tesla Model X, Nether Street, Finchley, July 2021 04"] by No Swan So Fine, https://creativecommons.org/licenses/by-sa/4.0/[CC BY-SA 4.0], cropped with the plate blurred.
+Then the claims handler searches past claims by meaning and by words (hybrid search): link:docs/demo-recherche-en.mp4[video in English], link:docs/demo-recherche-fr.mp4[vidéo en français].
+
+To replay the first demo, use link:docs/tesla-accident.jpg[this photo] with the policyholder Morgan Dubois. The photo is https://commons.wikimedia.org/wiki/File:Crashed_Tesla_Model_X,_Nether_Street,_Finchley,_July_2021_04.jpg["Crashed Tesla Model X, Nether Street, Finchley, July 2021 04"] by No Swan So Fine, https://creativecommons.org/licenses/by-sa/4.0/[CC BY-SA 4.0], cropped with the plate blurred.
 
 == What you need to install (once)
 
@@ -112,7 +114,7 @@ NOTE: Repair costs are demo data, not real quotes. See <<Repair costs>>.
 
 === 4. Create the two Atlas Search indexes
 
-Open Compass at http://localhost:8081[http://localhost:8081], point at `mongodb:27017` and click *Connect*, then the **`>_`** icon on the same line. Paste this and press Enter:
+Open Compass at http://localhost:8083[http://localhost:8083], point at `mongodb:27017` and click *Connect*, then the **`>_`** icon on the same line. Paste this and press Enter:
 
 [,javascript]
 ----
@@ -149,7 +151,7 @@ Done.
 
 == Browse the data with Compass
 
-http://localhost:8081[http://localhost:8081] shows the MongoDB data in the browser, with nothing to install. Click *Connect* next to `mongodb:27017`, then open the `CarClaims` database.
+http://localhost:8083[http://localhost:8083] shows the MongoDB data in the browser, with nothing to install. Click *Connect* next to `mongodb:27017`, then open the `CarClaims` database.
 
 NOTE: This is *not the official version of Compass*. It is https://github.com/haohanyang/compass-web[compass-web], a community port, used here because it can be started with Docker. The official version is the https://www.mongodb.com/try/download/compass[MongoDB Compass desktop application]. Both are used in the same way. To use the desktop application instead, connect it to `mongodb://user:pass@localhost:27017/?directConnection=true`.
 
@@ -164,7 +166,7 @@ Compass web has no login, so it only answers on this computer, and it can edit o
 * A brand, a model or a policyholder is an exact filter on the submitted claims. The claims of the dataset have no known vehicle, so they are left out unless their text names the brand.
 * The damaged side ("rear collision", "aile avant") is an exact filter too, on the `damage_zone` field, applied inside both searches. Vectors cannot tell front from rear, as both descriptions mean nearly the same. Claims whose side is unknown, such as a scratched door, are left out of these searches.
 * Words of heavy damage ("capot défoncé", "smashed bumper") put first the claims where the named part must be replaced, then those where it can be repaired.
-* The damage is searched by meaning (`$vectorSearch`) and by words (`$search`), combined with `$rankFusion`. Results that are not similar enough are dropped, so a search can find nothing.
+* The damage is searched by meaning (`$vectorSearch`) and by words (`$search`), combined with `$rankFusion`: each claim is ranked in both searches, and the best ranks come first. Each older claim shows its two ranks; the submitted claims, which are not indexed, are placed among them with the same formula. Results that are not similar enough and do not contain the words are dropped, so a search can find nothing. Try "rouille" (rust) or "carbon fiber": the claims are not similar enough on their own, the exact words keep them.
 
 == Repair costs
 

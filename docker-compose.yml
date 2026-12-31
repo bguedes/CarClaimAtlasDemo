@@ -40,7 +40,7 @@ services:
     ports:
       - 27017:27017
 
-  # MongoDB Compass in the browser: http://localhost:8081
+  # MongoDB Compass in the browser: http://localhost:8083
   # Not the official version: a community port, used because it runs in Docker.
   # The official Compass is a desktop application, used in the same way.
   # Reachable from this computer only, as it has no login.
@@ -59,7 +59,7 @@ services:
       - CW_MONGO_URI=mongodb://user:pass@mongodb:27017/?directConnection=true
       - CW_ENABLE_SHELL=true
     ports:
-      - "127.0.0.1:8081:8080"
+      - "127.0.0.1:8083:8080"
     depends_on:
       - mongodb
     restart: always

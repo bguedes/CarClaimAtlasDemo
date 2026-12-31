@@ -153,6 +153,9 @@ const FindClaimView = () => {
         {claims?.length > 0 && heavyFirst && (
           <Typography sx={{ mb: 2 }}>{t("searchHeavyFirst")}</Typography>
         )}
+        {claims?.some(({ match }) => match) && (
+          <Typography sx={{ mb: 2 }}>{t("searchHybrid")}</Typography>
+        )}
         {claims?.length === 0 && <Typography>{t("noMatch")}</Typography>}
 
         {Array.isArray(claims) && claims.map((claim) => (
@@ -180,6 +183,14 @@ const FindClaimView = () => {
                   {tr(claim.title)}
                 </Typography>
                 <InsuredVehicle customer={claim.customer} />
+                {claim.match && (
+                  <Typography variant="body2" color="text.secondary">
+                    {t("searchRanks", {
+                      meaning: claim.match.meaning || "–",
+                      words: claim.match.words || "–",
+                    })}
+                  </Typography>
+                )}
               </CardContent>
             </Box>
           </Card>

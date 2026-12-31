@@ -8,6 +8,7 @@ import {
   embedText,
 } from "../lib/claimAnalysis.js";
 import { damageZone, isOnlyZone, zonesInQuery } from "../lib/damageZone.js";
+import { fusionScore, placeAmong, ranksOf } from "../lib/fusion.js";
 import { damageRank, isHeavy, partsInQuery } from "../lib/heavyDamage.js";
 import { estimateRepair } from "../lib/pricing.js";
 import { mentions, parseSearch } from "../lib/searchQuery.js";
@@ -313,16 +314,17 @@ async function searchHistory(damage, embedding, zones, limit) {
     ])
     .toArray();
 
-  return claims
-    .filter(
-      ({ details, embedding: vector, estimated_parts }) =>
-        isOnlyZone(damage) ||
-        hasDamagedPart({ estimated_parts }, damage) ||
-        details.details.some((d) => d.inputPipelineName === "words" && d.rank > 0) ||
-        similarity(vector, embedding) >= MIN_SIMILARITY
-    )
-    .map(({ details, ...claim }) => claim);
+  return claims.map(({ details, ...claim }) => ({ ...claim, match: ranksOf(details) }));
 }
+
+const isRelevant = (claim, damage, embedding) =>
+  isOnlyZone(damage) ||
+  hasDamagedPart(claim, damage) ||
+  claim.match.words > 0 ||
+  similarity(claim.embedding, embedding) >= MIN_SIMILARITY;
+
+const hasAllWords = (claim, damage) =>
+  damage.split(" ").every((word) => mentions(claimText(claim), word));
 
 const keepRelevant = (claims, damage, embedding) =>
   claims.filter(
@@ -330,7 +332,7 @@ const keepRelevant = (claims, damage, embedding) =>
       isOnlyZone(damage) ||
       hasDamagedPart(claim, damage) ||
       similarity(claim.embedding, embedding) >= MIN_SIMILARITY ||
-      damage.split(" ").every((word) => mentions(claimText(claim), word))
+      hasAllWords(claim, damage)
   );
 
 // @desc Find claims by policyholder, vehicle and damage
@@ -368,6 +370,8 @@ const findClaim = asyncHandler(async (req, res) => {
 
     // Historique : ni assuré ni véhicule, sauf si le texte cite la marque
     let history = [];
+    let found = []; // par la recherche hybride, même trop peu ressemblants : ils comptent dans les rangs
+    const isHybrid = !byVehicle && people.length === 0 && Boolean(damage);
     if (byVehicle && people.length === 0) {
       const names = [...brands, ...models];
       const texts = await vehicleDamageCollection
@@ -378,22 +382,29 @@ const findClaim = asyncHandler(async (req, res) => {
         .map(({ _id }) => _id);
       history = await vehicleDamageCollection.find({ _id: { $in: ids } }).toArray();
       if (damage) history = keepRelevant(history, damage, embedding);
-    } else if (criteria.length === 0 && damage) {
-      history = await searchHistory(
+    } else if (isHybrid) {
+      found = await searchHistory(
         damage,
         embedding,
         zones,
         heavyFirst ? HEAVY_CANDIDATES : MAX_RESULTS
       );
+      history = found.filter((claim) => isRelevant(claim, damage, embedding));
     }
 
-    // Les plus ressemblants d'abord, après les plus abîmés si la demande parle de gros dégâts
+    // Recherche hybride : ordre de la fusion des deux classements (RRF). Sinon, les plus
+    // ressemblants d'abord. Dans les deux cas, après les plus abîmés si la demande parle de gros dégâts
     const result = [...declared, ...history];
     if (damage) {
-      const scores = new Map(result.map((claim) => [claim, similarity(claim.embedding, embedding)]));
+      const likeness = (claim) => similarity(claim.embedding, embedding);
+      const score = (claim) =>
+        isHybrid
+          ? fusionScore(claim.match ?? placeAmong(claim, found, likeness, hasAllWords(claim, damage)))
+          : likeness(claim);
+      const scores = new Map(result.map((claim) => [claim, score(claim)]));
       const parts = partsInQuery(damage);
       const rank = (claim) => (heavyFirst ? damageRank(claim, parts) : 0);
-      result.sort((a, b) => rank(b) - rank(a) || scores.get(b) - scores.get(a));
+      result.sort((a, b) => rank(b) - rank(a) || scores.get(b) - scores.get(a) || likeness(b) - likeness(a));
     }
 
     res.status(200).json({
