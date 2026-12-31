@@ -29,7 +29,10 @@ A policyholder reports an accident from a smartphone, then a claims handler proc
 * English: link:docs/demo-clairoute-en.pdf[illustrated guide (PDF)], link:docs/demo-clairoute-en.mp4[video]
 * Français : link:docs/demo-clairoute-fr.pdf[guide illustré (PDF)], link:docs/demo-clairoute-fr.mp4[vidéo]
 
-Then the claims handler searches past claims by meaning and by words (hybrid search): link:docs/demo-recherche-en.mp4[video in English], link:docs/demo-recherche-fr.mp4[vidéo en français].
+Then the claims handler searches past claims by meaning and by words (hybrid search):
+
+* English: link:docs/demo-recherche-en.pdf[illustrated guide (PDF)], link:docs/demo-recherche-en.mp4[video]
+* Français : link:docs/demo-recherche-fr.pdf[guide illustré (PDF)], link:docs/demo-recherche-fr.mp4[vidéo]
 
 To replay the first demo, use link:docs/tesla-accident.jpg[this photo] with the policyholder Morgan Dubois. The photo is https://commons.wikimedia.org/wiki/File:Crashed_Tesla_Model_X,_Nether_Street,_Finchley,_July_2021_04.jpg["Crashed Tesla Model X, Nether Street, Finchley, July 2021 04"] by No Swan So Fine, https://creativecommons.org/licenses/by-sa/4.0/[CC BY-SA 4.0], cropped with the plate blurred.
 
